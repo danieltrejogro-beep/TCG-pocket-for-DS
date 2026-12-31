@@ -302,8 +302,9 @@ int main(void) {
     draw_box(sub_fb, 8, 8, 14, 14, red);
 
     // 2. YELLOW: top screen finished
-    draw_title_top(fb, outer, gold);
+    // draw_title_top(fb, outer, gold);
     draw_box(sub_fb, 26, 8, 14, 14, yellow);
+
 
     // 3. GREEN: card draw finished (also redraws status boxes so they stay visible)
     draw_card_static(sub_fb, display_card, sub_bg_col);
