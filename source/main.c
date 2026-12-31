@@ -134,6 +134,8 @@ static void draw_title_top(u16* fb, u16 outer, u16 gold) {
 
 static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
     fill_screen(sub_fb, bg_col);
+    return; // <-- temporary test: skips CARDS[idx].data loop
+
     if (NUM_CARDS <= 0) return;
     if (idx < 0 || idx >= NUM_CARDS) idx = 0;
 
