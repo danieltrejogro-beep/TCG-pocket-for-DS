@@ -117,11 +117,14 @@ static void draw_title_top(u16* fb, u16 outer, u16 gold) {
     }
     draw_border(fb, outer, gold);
 
+    int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
     int startX = (256 - LOGO_W) / 2;
     int startY = 18;
     for (int y = 0; y < LOGO_H; y++) {
         for (int x = 0; x < LOGO_W; x++) {
-            u16 color = logo_data[y * LOGO_W + x];
+            int idx = y * LOGO_W + x;
+            if (idx >= logo_total) return;
+            u16 color = logo_data[idx];
             if (color != 0) {
                 put_px(fb, startX + x, startY + y, color);
             }
@@ -136,7 +139,7 @@ static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
     int w = CARDS[idx].w;
     int h = CARDS[idx].h;
     const u16* data = CARDS[idx].data;
-    if (w <= 0 || h <= 0 || !data) return;
+    if (w <= 0 || w > 256 || h <= 0 || h > 192 || !data) return;
 
     int cardX = (256 - w) / 2;
     int cardY = (192 - h) / 2;
@@ -237,6 +240,7 @@ enum {
 };
 
 int main(void) {
+    defaultExceptionHandler();
     irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
     lcdMainOnTop();
@@ -277,7 +281,7 @@ int main(void) {
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
 
-    while (1) {
+    while (pmMainLoop()) {
         swiWaitForVBlank();
         scanKeys();
         u32 down = keysDown();
