@@ -70,12 +70,20 @@ static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
     }
 }
 
-// Simple delay loop that cannot hang on VBlank
-static void wait_frame(void) {
-    for (volatile int i = 0; i < 60000; i++) {}
+static void fill_screen(u16* buf, u16 color) {
+    for (int i = 0; i < 256 * 192; i++) {
+        buf[i] = color;
+    }
+}
+
+static void wait_tick(void) {
+    for (volatile int i = 0; i < 15000; i++) {}
 }
 
 int main(void) {
+    powerOn(POWER_ALL_2D);
+    lcdMainOnTop();
+
     // --- TOP SCREEN (Main Engine, VRAM_A) ---
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
@@ -117,7 +125,6 @@ int main(void) {
         }
     }
 
-    // Draw PRESS START immediately on boot
     draw_press_start(fb, 146, white, outer);
 
     // --- BOTTOM SCREEN (Sub Engine, direct VRAM_C 16-bit bitmap) ---
@@ -141,12 +148,12 @@ int main(void) {
     int color_idx = 0;
     int color_tick = 0;
     const u16 test_colors[6] = {
-        RGB15(31,  5,  5) | BIT(15),
-        RGB15( 5, 31,  5) | BIT(15),
-        RGB15( 5,  5, 31) | BIT(15),
-        RGB15(31, 31,  5) | BIT(15),
-        RGB15(31,  5, 31) | BIT(15),
-        RGB15( 5, 31, 31) | BIT(15)
+        RGB15(31,  0,  0) | BIT(15), // Red
+        RGB15( 0, 31,  0) | BIT(15), // Green
+        RGB15( 0,  0, 31) | BIT(15), // Blue
+        RGB15(31, 31,  0) | BIT(15), // Yellow
+        RGB15(31,  0, 31) | BIT(15), // Magenta
+        RGB15( 0, 31, 31) | BIT(15)  // Cyan
     };
 
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
@@ -156,7 +163,7 @@ int main(void) {
     int last_show = 1;
 
     while (1) {
-        wait_frame();
+        wait_tick();
         scanKeys();
         u32 down = keysDown();
 
@@ -165,6 +172,8 @@ int main(void) {
                 game_started = 1;
                 color_idx = 0;
                 color_tick = 0;
+                fill_screen(fb, test_colors[0]);
+                fill_screen(sub_fb, test_colors[1]);
                 continue;
             }
 
@@ -179,9 +188,9 @@ int main(void) {
             }
 
             frame++;
-            if (frame >= 60) frame = 0;
+            if (frame >= 80) frame = 0;
 
-            int show = (frame < 35);
+            int show = (frame < 45);
             if (show != last_show) {
                 last_show = show;
                 if (show) {
@@ -195,19 +204,12 @@ int main(void) {
                 }
             }
         } else {
-            if (color_tick == 0) {
-                u16 top_col = test_colors[color_idx % 6];
-                u16 bot_col = test_colors[(color_idx + 3) % 6];
-                for (int i = 0; i < 256 * 192; i++) {
-                    fb[i] = top_col;
-                    sub_fb[i] = bot_col;
-                }
-            }
-
             color_tick++;
-            if (color_tick >= 30) {
+            if (color_tick >= 40) {
                 color_tick = 0;
                 color_idx = (color_idx + 1) % 6;
+                fill_screen(fb, test_colors[color_idx]);
+                fill_screen(sub_fb, test_colors[(color_idx + 3) % 6]);
             }
         }
     }
