@@ -20,14 +20,6 @@ static const unsigned char FONT[7][5] = {
     {0x0,0x0,0x0,0x0,0x0}, // space (6)
 };
 
-// Cosine-like scale table (0..256) for a smooth 3D Y-axis card spin
-static const int SPIN_LUT[32] = {
-    256, 254, 249, 240, 229, 214, 196, 176,
-    154, 130, 105,  79,  52,  26,   8,   2,
-      2,   8,  26,  52,  79, 105, 130, 154,
-    176, 196, 214, 229, 240, 249, 254, 256
-};
-
 static void draw_glyph(u16* fb, int idx, int x, int y, int scale, u16 color) {
     for (int row = 0; row < 5; row++) {
         for (int col = 0; col < 3; col++) {
@@ -55,54 +47,36 @@ static void draw_press_start(u16* fb, int y, u16 color, u16 shadow) {
     }
 }
 
-static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col) {
+static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
+    for (int i = 0; i < 256 * 192; i++) {
+        sub_fb[i] = bg_col;
+    }
+
     if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
 
     CardInfo c = CARDS[idx];
     if (c.w <= 0 || c.h <= 0 || !c.data) return;
 
-    int scale = SPIN_LUT[spin_step & 31];
-    int draw_w = (c.w * scale) >> 8;
-    if (draw_w < 2) draw_w = 2;
-    if (draw_w > c.w) draw_w = c.w;
-
-    int start_x = (256 - draw_w) / 2;
-    int start_y = (192 - c.h) / 2;
-    int max_x_start = (256 - c.w) / 2;
-    int max_x_end   = max_x_start + c.w;
-
-    if (max_x_start < 0) max_x_start = 0;
-    if (max_x_end > 256) max_x_end = 256;
-
-    for (int y = start_y; y < start_y + c.h; y++) {
-        if (y < 0 || y >= 192) continue;
-        for (int x = max_x_start; x < start_x; x++) {
-            sub_fb[y * 256 + x] = bg_col;
-        }
-        for (int x = start_x + draw_w; x < max_x_end; x++) {
-            sub_fb[y * 256 + x] = bg_col;
-        }
-    }
+    int cardX = (256 - c.w) / 2;
+    int cardY = (192 - c.h) / 2;
 
     for (int y = 0; y < c.h; y++) {
-        int dst_y = start_y + y;
-        if (dst_y < 0 || dst_y >= 192) continue;
-        for (int dx = 0; dx < draw_w; dx++) {
-            int dst_x = start_x + dx;
-            if (dst_x < 0 || dst_x >= 256) continue;
-            int src_x = (dx * c.w) / draw_w;
-            if (src_x >= c.w) src_x = c.w - 1;
-            u16 color = c.data[y * c.w + src_x];
+        for (int x = 0; x < c.w; x++) {
+            u16 color = c.data[y * c.w + x];
             if (color != 0) {
-                sub_fb[dst_y * 256 + dst_x] = color;
+                put_px(sub_fb, cardX + x, cardY + y, color);
             }
         }
     }
 }
 
-int main(void) {
-    irqEnable(IRQ_VBLANK);
+// Safe frame wait (no IRQ needed)
+static void wait_vblank(void) {
+    while (REG_VCOUNT >= 192) {}
+    while (REG_VCOUNT < 192) {}
+}
 
+int main(void) {
     // --- TOP SCREEN (Main Engine, VRAM_A) ---
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
@@ -158,26 +132,19 @@ int main(void) {
     u16* sub_fb = BG_BMP_RAM_SUB(0);
     u16 sub_bg_col = RGB15(5, 8, 11) | BIT(15);
 
-    for (int i = 0; i < 256 * 192; i++) {
-        sub_fb[i] = sub_bg_col;
-    }
-
     int active_card = 0;
-    int spin_step = 0;
-    int spin_tick = 0;
-    draw_spinning_card(sub_fb, active_card, spin_step, sub_bg_col);
+    draw_card_static(sub_fb, active_card, sub_bg_col);
 
-    // State & test screen colors
     int game_started = 0;
     int color_idx = 0;
     int color_tick = 0;
     const u16 test_colors[6] = {
-        RGB15(31,  5,  5) | BIT(15), // Red
-        RGB15( 5, 31,  5) | BIT(15), // Green
-        RGB15( 5,  5, 31) | BIT(15), // Blue
-        RGB15(31, 31,  5) | BIT(15), // Yellow
-        RGB15(31,  5, 31) | BIT(15), // Magenta
-        RGB15( 5, 31, 31) | BIT(15)  // Cyan
+        RGB15(31,  5,  5) | BIT(15),
+        RGB15( 5, 31,  5) | BIT(15),
+        RGB15( 5,  5, 31) | BIT(15),
+        RGB15(31, 31,  5) | BIT(15),
+        RGB15(31,  5, 31) | BIT(15),
+        RGB15( 5, 31, 31) | BIT(15)
     };
 
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
@@ -187,7 +154,7 @@ int main(void) {
     int last_show = -1;
 
     while (1) {
-        swiWaitForVBlank();
+        wait_vblank();
         scanKeys();
         u32 down = keysDown();
 
@@ -202,16 +169,11 @@ int main(void) {
             if (NUM_CARDS > 1) {
                 if (down & KEY_RIGHT) {
                     active_card = (active_card + 1) % NUM_CARDS;
+                    draw_card_static(sub_fb, active_card, sub_bg_col);
                 } else if (down & KEY_LEFT) {
                     active_card = (active_card - 1 + NUM_CARDS) % NUM_CARDS;
+                    draw_card_static(sub_fb, active_card, sub_bg_col);
                 }
-            }
-
-            spin_tick++;
-            if (spin_tick >= 4) {
-                spin_tick = 0;
-                spin_step = (spin_step + 1) & 31;
-                draw_spinning_card(sub_fb, active_card, spin_step, sub_bg_col);
             }
 
             frame++;
