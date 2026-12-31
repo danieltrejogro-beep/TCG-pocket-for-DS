@@ -1,15 +1,44 @@
 #include <nds.h>
 
-// Simple 3x5 pixel font (zero libnds console dependencies!)
-const unsigned char FONT_3X5[37][5] = {
-    {7,5,5,5,7}, {2,6,2,2,7}, {7,1,7,4,7}, {7,1,7,1,7}, {5,5,7,1,1}, // 0-4
-    {7,4,7,1,7}, {7,4,7,5,7}, {7,1,1,2,2}, {7,5,7,5,7}, {7,5,7,1,7}, // 5-9
-    {2,5,7,5,5}, {6,5,6,5,6}, {7,4,4,4,7}, {6,5,5,5,6}, {7,4,6,4,7}, // A-E
-    {7,4,6,4,4}, {7,4,5,5,7}, {5,5,7,5,5}, {7,2,2,2,7}, {1,1,1,5,7}, // F-J
-    {5,5,6,5,5}, {4,4,4,4,7}, {5,7,7,5,5}, {5,7,7,7,5}, {7,5,5,5,7}, // K-O
-    {7,5,7,4,4}, {7,5,5,7,3}, {7,5,6,5,5}, {7,4,7,1,7}, {7,2,2,2,2}, // P-T
-    {5,5,5,5,7}, {5,5,5,5,2}, {5,5,7,7,5}, {5,5,2,5,5}, {5,5,2,2,2}, // U-Y
-    {7,1,2,4,7}, {0,0,0,0,0}                                        // Z, space
+// --- Crisp 5x7 Pixel Font ---
+const unsigned char FONT_5X7[37][7] = {
+    {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, // 0
+    {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E}, // 1
+    {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F}, // 2
+    {0x1F,0x02,0x04,0x02,0x01,0x11,0x0E}, // 3
+    {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02}, // 4
+    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, // 5
+    {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, // 6
+    {0x1F,0x01,0x02,0x04,0x08,0x08,0x08}, // 7
+    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, // 8
+    {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, // 9
+    {0x04,0x0A,0x11,0x11,0x1F,0x11,0x11}, // A
+    {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, // B
+    {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E}, // C
+    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C}, // D
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, // E
+    {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10}, // F
+    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, // G
+    {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, // H
+    {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E}, // I
+    {0x07,0x02,0x02,0x02,0x02,0x12,0x0C}, // J
+    {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, // K
+    {0x10,0x10,0x10,0x10,0x10,0x10,0x1F}, // L
+    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, // M
+    {0x11,0x11,0x19,0x15,0x13,0x11,0x11}, // N
+    {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E}, // O
+    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, // P
+    {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, // Q
+    {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11}, // R
+    {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, // S
+    {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, // T
+    {0x11,0x11,0x11,0x11,0x11,0x11,0x0E}, // U
+    {0x11,0x11,0x11,0x11,0x0A,0x0A,0x04}, // V
+    {0x11,0x11,0x11,0x15,0x15,0x15,0x0A}, // W
+    {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11}, // X
+    {0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, // Y
+    {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, // Z
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}  // space
 };
 
 int charIndex(char c) {
@@ -33,18 +62,12 @@ void fillRect(u16* fb, int x, int y, int w, int h, u16 color) {
     }
 }
 
-void clearScreen(u16* fb, u16 color) {
-    for (int i = 0; i < 256 * 192; i++) {
-        fb[i] = color;
-    }
-}
-
 void drawChar(u16* fb, char c, int x, int y, int scale, u16 color) {
     int idx = charIndex(c);
-    for (int row = 0; row < 5; row++) {
-        unsigned char bits = FONT_3X5[idx][row];
-        for (int col = 0; col < 3; col++) {
-            if (bits & (1 << (2 - col))) {
+    for (int row = 0; row < 7; row++) {
+        unsigned char bits = FONT_5X7[idx][row];
+        for (int col = 0; col < 5; col++) {
+            if (bits & (1 << (4 - col))) {
                 fillRect(fb, x + col * scale, y + row * scale, scale, scale, color);
             }
         }
@@ -55,37 +78,79 @@ void drawText(u16* fb, const char* str, int x, int y, int scale, u16 color) {
     int cx = x;
     while (*str) {
         drawChar(fb, *str, cx, y, scale, color);
-        cx += 4 * scale;
+        cx += 6 * scale;
         str++;
     }
 }
 
+// Draw the sunburst background ray pattern directly
+void drawSunburst(u16* fb, u16 c1, u16 c2) {
+    for (int y = 0; y < 192; y++) {
+        for (int x = 0; x < 256; x++) {
+            int dx = x - 128;
+            int dy = y - 96;
+            // Simple angular pattern for ray effect
+            int angle = (dx * dx + dy * dy > 0) ? (dx * 32 / (abs(dx) + abs(dy))) : 0;
+            if ((angle / 4) % 2 == 0) {
+                fb[y * 256 + x] = c1;
+            } else {
+                fb[y * 256 + x] = c2;
+            }
+        }
+    }
+}
+
+// Simple pixel-art Bulbasaur sprite draw
+void drawBulbasaurCard(u16* fb, int x, int y) {
+    u16 borderGold = RGB15(28, 22, 5) | BIT(15);
+    u16 cardGreen  = RGB15(12, 22, 10) | BIT(15);
+    u16 frameWhite = RGB15(30, 31, 28) | BIT(15);
+    u16 bulbDark   = RGB15(2, 8, 4) | BIT(15);
+    u16 bulbGreen  = RGB15(6, 22, 12) | BIT(15);
+
+    // Card boundary
+    fillRect(fb, x, y, 96, 128, borderGold);
+    fillRect(fb, x + 4, y + 4, 88, 120, cardGreen);
+
+    // Art frame
+    fillRect(fb, x + 10, y + 14, 76, 52, frameWhite);
+    
+    // Pixel Bulbasaur block
+    fillRect(fb, x + 34, y + 34, 28, 22, bulbGreen);
+    fillRect(fb, x + 42, y + 26, 12, 12, bulbDark); // bulb
+    fillRect(fb, x + 52, y + 38, 4, 4, RGB15(31, 0, 0) | BIT(15)); // eye
+}
+
+void clearScreen(u16* fb, u16 color) {
+    for (int i = 0; i < 256 * 192; i++) {
+        fb[i] = color;
+    }
+}
+
 int main(void) {
-    // Proven working direct-VRAM setup!
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
 
-    // Bottom screen uses solid color feedback (keeps it simple & crash-proof)
     videoSetModeSub(MODE_0_2D);
 
     u16* fb = VRAM_A;
 
-    u16 colDarkBlue = RGB15(2, 6, 20) | BIT(15);
-    u16 colMidBlue  = RGB15(4, 12, 28) | BIT(15);
-    u16 colGold     = RGB15(31, 24, 4) | BIT(15);
-    u16 colWhite    = RGB15(31, 31, 31) | BIT(15);
-    u16 colGreen    = RGB15(4, 28, 10) | BIT(15);
-    u16 colBlack    = RGB15(1, 2, 4) | BIT(15);
+    u16 colSky       = RGB15(12, 22, 31) | BIT(15);
+    u16 colDarkBlue  = RGB15(2, 6, 20) | BIT(15);
+    u16 colNavy      = RGB15(1, 4, 12) | BIT(15);
+    u16 colGold      = RGB15(31, 24, 4) | BIT(15);
+    u16 colWhite     = RGB15(31, 31, 31) | BIT(15);
+    u16 colGreen     = RGB15(4, 28, 10) | BIT(15);
+    u16 colBlack     = RGB15(1, 2, 4) | BIT(15);
 
-    int state = 0; // 0 = LOADING, 1 = TITLE, 2 = MAIN HUB
+    int state = 0; // 0 = LOADING, 1 = TITLE, 2 = HUB
     int frameCount = 0;
 
-    // --- Initial Loading Screen ---
-    clearScreen(fb, colDarkBlue);
+    // Loading screen setup
+    clearScreen(fb, colNavy);
     BG_PALETTE_SUB[0] = RGB15(1, 3, 10);
 
-    drawText(fb, "LOADING", 74, 58, 3, colWhite);
-    // Bar outline
+    drawText(fb, "LOADING", 80, 60, 2, colWhite);
     fillRect(fb, 38, 92, 180, 22, colWhite);
     fillRect(fb, 40, 94, 176, 18, colBlack);
 
@@ -96,7 +161,6 @@ int main(void) {
         int down = keysDown();
 
         if (state == 0) {
-            // Animate gold loading bar over ~2 seconds (120 frames)
             int fillW = (frameCount * 176) / 120;
             if (fillW > 176) fillW = 176;
             fillRect(fb, 40, 94, fillW, 18, colGold);
@@ -105,53 +169,49 @@ int main(void) {
                 state = 1;
                 frameCount = 0;
 
-                // --- Title Screen ---
-                clearScreen(fb, colDarkBlue);
-                fillRect(fb, 14, 18, 228, 156, colMidBlue);
-                fillRect(fb, 18, 22, 220, 148, colDarkBlue);
+                // Title Screen
+                drawSunburst(fb, colSky, RGB15(20, 26, 31) | BIT(15));
+                
+                // Border frame for logo text
+                fillRect(fb, 12, 20, 232, 54, colDarkBlue);
+                fillRect(fb, 14, 22, 228, 50, colNavy);
 
-                drawText(fb, "POKEMON", 58, 42, 4, colGold);
-                drawText(fb, "TCG POCKET", 38, 76, 3, colWhite);
-                drawText(fb, "FOR DS", 92, 104, 2, colGold);
+                drawText(fb, "POKEMON", 54, 28, 3, colGold);
+                drawText(fb, "TRADING CARD GAME", 28, 56, 1, colWhite);
+                drawText(fb, "POCKET FOR DS", 46, 84, 2, colGold);
 
                 BG_PALETTE_SUB[0] = RGB15(2, 6, 16);
             }
         }
         else if (state == 1) {
-            // Blink "PRESS START" on the top screen + gentle pulse on bottom
             if ((frameCount / 30) % 2 == 0) {
-                drawText(fb, "PRESS START", 52, 136, 2, colWhite);
-                BG_PALETTE_SUB[0] = RGB15(2, 8, 20);
+                drawText(fb, "PRESS START", 60, 134, 2, colWhite);
             } else {
-                fillRect(fb, 50, 134, 160, 14, colDarkBlue);
-                BG_PALETTE_SUB[0] = RGB15(2, 6, 16);
+                fillRect(fb, 55, 132, 150, 16, colSky);
             }
 
             if ((down & KEY_START) || (down & KEY_A) || (down & KEY_TOUCH)) {
                 state = 2;
-
-                // --- Main Hub Preview ---
                 clearScreen(fb, colDarkBlue);
-                drawText(fb, "MAIN HUB", 66, 24, 3, colGold);
-                drawText(fb, "CASH 15", 68, 76, 3, colGreen);
-                drawText(fb, "NEXT STEP", 58, 128, 2, colWhite);
-                drawText(fb, "PACK OPENING", 44, 150, 2, colGold);
-
-                BG_PALETTE_SUB[0] = RGB15(2, 16, 8); // Green = hub ready
+                drawText(fb, "MAIN HUB", 72, 24, 2, colGold);
+                drawText(fb, "CASH 15", 80, 60, 2, colGreen);
+                drawText(fb, "CARD PACKS", 68, 110, 2, colWhite);
+                
+                // Draw Bulbasaur preview card
+                drawBulbasaurCard(fb, 80, 140);
+                BG_PALETTE_SUB[0] = RGB15(2, 16, 8);
             }
         }
         else if (state == 2) {
-            // Press SELECT anytime to jump back to Title Screen
             if (down & KEY_SELECT) {
                 state = 1;
                 frameCount = 0;
-                clearScreen(fb, colDarkBlue);
-                fillRect(fb, 14, 18, 228, 156, colMidBlue);
-                fillRect(fb, 18, 22, 220, 148, colDarkBlue);
-
-                drawText(fb, "POKEMON", 58, 42, 4, colGold);
-                drawText(fb, "TCG POCKET", 38, 76, 3, colWhite);
-                drawText(fb, "FOR DS", 92, 104, 2, colGold);
+                drawSunburst(fb, colSky, RGB15(20, 26, 31) | BIT(15));
+                fillRect(fb, 12, 20, 232, 54, colDarkBlue);
+                fillRect(fb, 14, 22, 228, 50, colNavy);
+                drawText(fb, "POKEMON", 54, 28, 3, colGold);
+                drawText(fb, "TRADING CARD GAME", 28, 56, 1, colWhite);
+                drawText(fb, "POCKET FOR DS", 46, 84, 2, colGold);
             }
         }
     }
