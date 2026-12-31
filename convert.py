@@ -1,71 +1,177 @@
-import glob
 import os
+from collections import deque
 from PIL import Image
 
+ASSETS_DIR = "assets"
+CARDS_DIR = os.path.join(ASSETS_DIR, "cards")
+OUT_DIR = "source"
 
-def to_rgb15(r, g, b, a):
-    if a < 128:
-        return 0
-    return (1 << 15) | ((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3)
+BG_SIZE = (256, 192)
+LOGO_MAX_W = 200
+CARD_TARGET_H = 128  # Adjust height if you want cards slightly bigger/smaller
 
 
-def export_header(img_path, out_path, name, max_w, max_h):
-    img = Image.open(img_path).convert("RGBA")
-    img.thumbnail((max_w, max_h), Image.NEAREST)
+def rgb_to_ds_u16(r, g, b):
+    r5 = r >> 3
+    g5 = g >> 3
+    b5 = b >> 3
+    return r5 | (g5 << 5) | (b5 << 10) | (1 << 15)
+
+
+def load_with_clean_corners(path, size, threshold=28):
+    img = Image.open(path).convert("RGBA")
+    img = img.resize(size, Image.NEAREST)
+    pixels = img.load()
     w, h = img.size
-    pixels = list(img.getdata())
 
+    def is_bg_black(x, y):
+        r, g, b, a = pixels[x, y]
+        return a < 128 or (r <= threshold and g <= threshold and b <= threshold)
+
+    visited = set()
+    queue = deque()
+    for sx, sy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        if is_bg_black(sx, sy):
+            queue.append((sx, sy))
+            visited.add((sx, sy))
+
+    while queue:
+        x, y = queue.popleft()
+        pixels[x, y] = (0, 0, 0, 0)
+        for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= nx < w and 0 <= ny < h and (nx, ny) not in visited:
+                if is_bg_black(nx, ny):
+                    visited.add((nx, ny))
+                    queue.append((nx, ny))
+
+    return img
+
+
+def image_to_u16_list(img, allow_transparency=True):
+    pixels = img.load()
+    w, h = img.size
+    data = []
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = pixels[x, y]
+            if allow_transparency and a < 128:
+                data.append(0)
+            else:
+                data.append(rgb_to_ds_u16(r, g, b))
+    return data
+
+
+def format_array(values, per_line=16):
+    lines = []
+    for i in range(0, len(values), per_line):
+        chunk = values[i:i + per_line]
+        lines.append("    " + ", ".join(f"0x{v:04X}" for v in chunk))
+    return ",\n".join(lines)
+
+
+def find_image(folder, base_name):
+    for ext in (".png", ".jpg", ".jpeg", ".PNG", ".JPG", ".JPEG"):
+        p = os.path.join(folder, base_name + ext)
+        if os.path.exists(p):
+            return p
+    return None
+
+
+def write_bg():
+    path = find_image(ASSETS_DIR, "bg")
+    if not path:
+        raise FileNotFoundError("Missing assets/bg.png (or .jpg)")
+
+    img = Image.open(path).convert("RGBA").resize(BG_SIZE, Image.NEAREST)
+    data = image_to_u16_list(img, allow_transparency=False)
+
+    out_path = os.path.join(OUT_DIR, "bg.h")
     with open(out_path, "w") as f:
-        f.write("#pragma once\n#include <nds.h>\n\n")
-        f.write(f"#define {name.upper()}_W {w}\n")
-        f.write(f"#define {name.upper()}_H {h}\n\n")
-        f.write(f"static const u16 {name}_data[{w * h}] = {{\n")
-        vals = [f"0x{to_rgb15(r, g, b, a):04X}" for (r, g, b, a) in pixels]
-        for i in range(0, len(vals), 12):
-            f.write("    " + ", ".join(vals[i : i + 12]) + ",\n")
-        f.write("};\n")
+        f.write("#ifndef BG_H\n#define BG_H\n\n")
+        f.write("#include <nds.h>\n\n")
+        f.write(f"static const u16 bg_data[{len(data)}] = {{\n")
+        f.write(format_array(data))
+        f.write("\n};\n\n#endif\n")
+    print(f"Wrote {out_path} ({img.size[0]}x{img.size[1]})")
 
 
-os.makedirs("source", exist_ok=True)
+def write_logo():
+    path = find_image(ASSETS_DIR, "logo")
+    if not path:
+        raise FileNotFoundError("Missing assets/logo.png (or .jpg)")
 
-# Convert the logo
-if os.path.exists("assets/logo.png"):
-    export_header("assets/logo.png", "source/logo.h", "logo", 220, 100)
+    img = Image.open(path).convert("RGBA")
+    w, h = img.size
+    if w > LOGO_MAX_W:
+        scale = LOGO_MAX_W / w
+        w = LOGO_MAX_W
+        h = max(1, int(round(h * scale)))
+    img = load_with_clean_corners(path, (w, h))
+    data = image_to_u16_list(img, allow_transparency=True)
 
-# Convert the background
-if os.path.exists("assets/bg.png"):
-    export_header("assets/bg.png", "source/bg.h", "bg", 256, 192)
-elif os.path.exists("assets/bg.jpg"):
-    export_header("assets/bg.jpg", "source/bg.h", "bg", 256, 192)
+    out_path = os.path.join(OUT_DIR, "logo.h")
+    with open(out_path, "w") as f:
+        f.write("#ifndef LOGO_H\n#define LOGO_H\n\n")
+        f.write("#include <nds.h>\n\n")
+        f.write(f"#define LOGO_W {w}\n")
+        f.write(f"#define LOGO_H {h}\n\n")
+        f.write(f"static const u16 logo_data[{len(data)}] = {{\n")
+        f.write(format_array(data))
+        f.write("\n};\n\n#endif\n")
+    print(f"Wrote {out_path} ({w}x{h})")
 
-# Auto-convert every card inside assets/cards/
-card_files = sorted(
-    glob.glob("assets/cards/*.png") + glob.glob("assets/cards/*.jpg")
-)
-includes = []
-entries = []
 
-for path in card_files:
-    base = os.path.splitext(os.path.basename(path))[0]
-    safe = "card_" + base.replace("-", "_").replace(" ", "_")
-    export_header(path, f"source/{safe}.h", safe, 110, 154)
-    includes.append(f'#include "{safe}.h"')
-    entries.append(
-        f'    {{ "{base}", {safe}_data, {safe.upper()}_W, {safe.upper()}_H }}'
-    )
+def write_cards():
+    cards = []
+    if os.path.isdir(CARDS_DIR):
+        files = sorted(
+            f for f in os.listdir(CARDS_DIR)
+            if f.lower().endswith((".png", ".jpg", ".jpeg"))
+        )
+        for fname in files:
+            path = os.path.join(CARDS_DIR, fname)
+            raw = Image.open(path)
+            ow, oh = raw.size
+            scale = CARD_TARGET_H / oh
+            nw = max(1, int(round(ow * scale)))
+            nh = CARD_TARGET_H
+            img = load_with_clean_corners(path, (nw, nh))
+            data = image_to_u16_list(img, allow_transparency=True)
+            cards.append((fname, nw, nh, data))
 
-with open("source/cards.h", "w") as f:
-    f.write("#pragma once\n#include <nds.h>\n")
-    for inc in includes:
-        f.write(inc + "\n")
-    f.write("\ntypedef struct {\n")
-    f.write("    const char* name;\n")
-    f.write("    const u16* data;\n")
-    f.write("    int w;\n")
-    f.write("    int h;\n")
-    f.write("} CardInfo;\n\n")
-    f.write(f"#define NUM_CARDS {len(entries)}\n\n")
-    f.write("static const CardInfo CARDS[NUM_CARDS] = {\n")
-    for e in entries:
-        f.write(e + ",\n")
-    f.write("};\n")
+    out_path = os.path.join(OUT_DIR, "cards.h")
+    with open(out_path, "w") as f:
+        f.write("#ifndef CARDS_H\n#define CARDS_H\n\n")
+        f.write("#include <nds.h>\n\n")
+        f.write("typedef struct {\n")
+        f.write("    int w;\n")
+        f.write("    int h;\n")
+        f.write("    const u16* data;\n")
+        f.write("} CardInfo;\n\n")
+
+        for i, (fname, nw, nh, data) in enumerate(cards):
+            f.write(f"// {fname} ({nw}x{nh})\n")
+            f.write(f"static const u16 card_{i}_data[{len(data)}] = {{\n")
+            f.write(format_array(data))
+            f.write("\n};\n\n")
+
+        f.write(f"#define NUM_CARDS {len(cards)}\n\n")
+        f.write("static const CardInfo CARDS[NUM_CARDS > 0 ? NUM_CARDS : 1] = {\n")
+        if cards:
+            for i, (fname, nw, nh, _) in enumerate(cards):
+                f.write(f"    {{ {nw}, {nh}, card_{i}_data }},\n")
+        else:
+            f.write("    { 0, 0, 0 }\n")
+        f.write("};\n\n#endif\n")
+    print(f"Wrote {out_path} ({len(cards)} card(s))")
+
+
+def main():
+    os.makedirs(OUT_DIR, exist_ok=True)
+    write_bg()
+    write_logo()
+    write_cards()
+
+
+if __name__ == "__main__":
+    main()
