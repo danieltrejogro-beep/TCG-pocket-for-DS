@@ -16,6 +16,29 @@ static void fill_screen(u16* buf, u16 color) {
     }
 }
 
+static void draw_rect_outline(u16* fb, int x, int y, int w, int h, int thick, u16 color) {
+    for (int t = 0; t < thick; t++) {
+        for (int px = x - t; px < x + w + t; px++) {
+            put_px(fb, px, y - t, color);
+            put_px(fb, px, y + h - 1 + t, color);
+        }
+        for (int py = y - t; py < y + h + t; py++) {
+            put_px(fb, x - t, py, color);
+            put_px(fb, x + w - 1 + t, py, color);
+        }
+    }
+}
+
+static void fill_rect(u16* fb, int x, int y, int w, int h, u16 color) {
+    for (int py = y; py < y + h; py++) {
+        if (py < 0 || py >= 192) continue;
+        for (int px = x; px < x + w; px++) {
+            if (px < 0 || px >= 256) continue;
+            fb[py * 256 + px] = color;
+        }
+    }
+}
+
 static const unsigned char FONT[27][5] = {
     {0x7,0x5,0x7,0x5,0x5}, // A
     {0x6,0x5,0x6,0x5,0x6}, // B
@@ -114,8 +137,24 @@ static void draw_shadow_oval(u16* sub_fb, int cx, int cy, int rx, int ry, u16 co
     }
 }
 
+static void draw_card_scaled(u16* fb, int idx, int dst_x, int dst_y, int dst_w, int dst_h) {
+    if (idx < 0 || idx >= NUM_CARDS || !CARDS[idx].data) return;
+    int sw = CARDS[idx].w;
+    int sh = CARDS[idx].h;
+    for (int y = 0; y < dst_h; y++) {
+        int sy = (y * sh) / dst_h;
+        for (int x = 0; x < dst_w; x++) {
+            int sx = (x * sw) / dst_w;
+            u16 color = CARDS[idx].data[sy * sw + sx];
+            if (color != 0) {
+                put_px(fb, dst_x + x, dst_y + y, color);
+            }
+        }
+    }
+}
+
 static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 shadow_col) {
-    if (NUM_CARDS <= 0 || !CARDS[idx].data) return;
+    if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS || !CARDS[idx].data) return;
 
     int w = CARDS[idx].w;
     int h = CARDS[idx].h;
@@ -156,7 +195,7 @@ static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 shadow_col) {
     }
 }
 
-static void draw_title(u16* fb, u16* sub_fb, u16 outer, u16 gold, u16 white, u16 shadow_col) {
+static void draw_title(u16* fb, u16* sub_fb, int title_card, u16 outer, u16 gold, u16 white, u16 shadow_col) {
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
     }
@@ -181,7 +220,76 @@ static void draw_title(u16* fb, u16* sub_fb, u16 outer, u16 gold, u16 white, u16
     for (int i = 0; i < 256 * 192; i++) {
         sub_fb[i] = sub_bg_data[i];
     }
-    draw_card_bob(sub_fb, 0, BOB_OFFSETS[0], shadow_col);
+    draw_card_bob(sub_fb, title_card, BOB_OFFSETS[0], shadow_col);
+}
+
+static void draw_binder_preview(u16* fb, int cursor, u16 outer, u16 gold, u16 white) {
+    // Top screen: sky background + big preview of highlighted card
+    for (int i = 0; i < 256 * 192; i++) {
+        fb[i] = bg_data[i];
+    }
+    draw_border(fb, outer, gold);
+    draw_text_centered(fb, "CARD BINDER", 10, 2, white, outer);
+
+    if (NUM_CARDS > 0 && cursor >= 0 && cursor < NUM_CARDS) {
+        int w = CARDS[cursor].w;
+        int h = CARDS[cursor].h;
+        int cardX = (256 - w) / 2;
+        int cardY = 30;
+        draw_rect_outline(fb, cardX - 2, cardY - 2, w + 4, h + 4, 2, outer);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                u16 color = CARDS[cursor].data[y * w + x];
+                if (color != 0) {
+                    put_px(fb, cardX + x, cardY + y, color);
+                }
+            }
+        }
+    }
+
+    draw_text_centered(fb, "A SET TITLE   B BACK", 170, 1, white, outer);
+}
+
+static void draw_binder_grid(u16* sub_fb, int cursor, u16 outer, u16 gold, u16 white) {
+    u16 navy     = RGB15(3, 6, 12)  | BIT(15);
+    u16 slot_bg  = RGB15(6, 10, 18) | BIT(15);
+    u16 slot_dim = RGB15(4, 7, 13)  | BIT(15);
+
+    fill_screen(sub_fb, navy);
+    draw_border(sub_fb, outer, gold);
+    draw_text_centered(sub_fb, "SELECT CARD", 10, 1, white, outer);
+
+    // 3 columns x 2 rows (6 cards per page)
+    int page = cursor / 6;
+    int start_idx = page * 6;
+
+    int thumb_w = 50;
+    int thumb_h = 70;
+    int gap_x = 18;
+    int gap_y = 14;
+    int grid_x0 = (256 - (3 * thumb_w + 2 * gap_x)) / 2;
+    int grid_y0 = 26;
+
+    for (int slot = 0; slot < 6; slot++) {
+        int col = slot % 3;
+        int row = slot / 3;
+        int sx = grid_x0 + col * (thumb_w + gap_x);
+        int sy = grid_y0 + row * (thumb_h + gap_y);
+        int card_idx = start_idx + slot;
+
+        if (card_idx < NUM_CARDS) {
+            fill_rect(sub_fb, sx, sy, thumb_w, thumb_h, slot_bg);
+            draw_card_scaled(sub_fb, card_idx, sx + 2, sy + 2, thumb_w - 4, thumb_h - 4);
+            if (card_idx == cursor) {
+                draw_rect_outline(sub_fb, sx - 2, sy - 2, thumb_w + 4, thumb_h + 4, 2, gold);
+            } else {
+                draw_rect_outline(sub_fb, sx, sy, thumb_w, thumb_h, 1, outer);
+            }
+        } else {
+            fill_rect(sub_fb, sx, sy, thumb_w, thumb_h, slot_dim);
+            draw_rect_outline(sub_fb, sx, sy, thumb_w, thumb_h, 1, outer);
+        }
+    }
 }
 
 int main(void) {
@@ -210,33 +318,28 @@ int main(void) {
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 shadow_col = RGB15(2, 4, 6)    | BIT(15);
-    u16 test_green = RGB15(4, 18, 6)   | BIT(15);
-    u16 test_blue  = RGB15(4, 8, 22)   | BIT(15);
 
-    int in_test = 0;
+    int in_binder = 0;
+    int title_card = 0;
+    int cursor = 0;
     int blink_tick = 0;
     int last_show = 1;
     int bob_tick = 0;
     int bob_idx = 0;
 
-    draw_title(fb, sub_fb, outer, gold, white, shadow_col);
+    draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
 
     while (pmMainLoop()) {
         swiWaitForVBlank();
         scanKeys();
         u32 down = keysDown();
 
-        if (!in_test) {
+        if (!in_binder) {
             if (down != 0) {
-                in_test = 1;
-                fill_screen(fb, test_green);
-                draw_border(fb, outer, gold);
-                draw_text_centered(fb, "TOP SCREEN OK", 88, 2, white, outer);
-
-                fill_screen(sub_fb, test_blue);
-                draw_border(sub_fb, outer, gold);
-                draw_text_centered(sub_fb, "BOTTOM SCREEN OK", 80, 2, white, outer);
-                draw_text_centered(sub_fb, "PRESS B TO RETURN", 116, 1, white, outer);
+                in_binder = 1;
+                cursor = title_card;
+                draw_binder_preview(fb, cursor, outer, gold, white);
+                draw_binder_grid(sub_fb, cursor, outer, gold, white);
                 continue;
             }
 
@@ -245,7 +348,7 @@ int main(void) {
             if (bob_tick >= 4) {
                 bob_tick = 0;
                 bob_idx = (bob_idx + 1) & 15;
-                draw_card_bob(sub_fb, 0, BOB_OFFSETS[bob_idx], shadow_col);
+                draw_card_bob(sub_fb, title_card, BOB_OFFSETS[bob_idx], shadow_col);
             }
 
             // Blinking PRESS START
@@ -265,13 +368,45 @@ int main(void) {
                 }
             }
         } else {
-            if (down & KEY_B) {
-                in_test = 0;
+            int moved = 0;
+            if (NUM_CARDS > 0) {
+                if (down & KEY_RIGHT) {
+                    cursor = (cursor + 1) % NUM_CARDS;
+                    moved = 1;
+                } else if (down & KEY_LEFT) {
+                    cursor = (cursor - 1 + NUM_CARDS) % NUM_CARDS;
+                    moved = 1;
+                } else if (down & KEY_DOWN) {
+                    if (cursor + 3 < NUM_CARDS) {
+                        cursor += 3;
+                        moved = 1;
+                    }
+                } else if (down & KEY_UP) {
+                    if (cursor - 3 >= 0) {
+                        cursor -= 3;
+                        moved = 1;
+                    }
+                }
+            }
+
+            if (moved) {
+                draw_binder_preview(fb, cursor, outer, gold, white);
+                draw_binder_grid(sub_fb, cursor, outer, gold, white);
+            } else if (down & KEY_A) {
+                title_card = cursor;
+                in_binder = 0;
                 blink_tick = 0;
                 last_show = 1;
                 bob_tick = 0;
                 bob_idx = 0;
-                draw_title(fb, sub_fb, outer, gold, white, shadow_col);
+                draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
+            } else if (down & KEY_B) {
+                in_binder = 0;
+                blink_tick = 0;
+                last_show = 1;
+                bob_tick = 0;
+                bob_idx = 0;
+                draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
             }
         }
     }
