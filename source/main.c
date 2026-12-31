@@ -70,10 +70,9 @@ static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
     }
 }
 
-// Safe frame wait (no IRQ needed)
-static void wait_vblank(void) {
-    while (REG_VCOUNT >= 192) {}
-    while (REG_VCOUNT < 192) {}
+// Simple delay loop that cannot hang on VBlank
+static void wait_frame(void) {
+    for (volatile int i = 0; i < 60000; i++) {}
 }
 
 int main(void) {
@@ -118,6 +117,9 @@ int main(void) {
         }
     }
 
+    // Draw PRESS START immediately on boot
+    draw_press_start(fb, 146, white, outer);
+
     // --- BOTTOM SCREEN (Sub Engine, direct VRAM_C 16-bit bitmap) ---
     videoSetModeSub(MODE_5_2D | DISPLAY_BG2_ACTIVE);
     vramSetBankC(VRAM_C_SUB_BG);
@@ -151,10 +153,10 @@ int main(void) {
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
 
     int frame = 0;
-    int last_show = -1;
+    int last_show = 1;
 
     while (1) {
-        wait_vblank();
+        wait_frame();
         scanKeys();
         u32 down = keysDown();
 
