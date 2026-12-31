@@ -1,7 +1,6 @@
 #include <nds.h>
 #include "bg.h"
 #include "logo.h"
-#include "cards.h"
 
 static inline void put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
@@ -15,52 +14,38 @@ static void fill_screen(u16* buf, u16 color) {
     }
 }
 
-static void draw_rect_outline(u16* fb, int x, int y, int w, int h, u16 color) {
-    for (int i = 0; i < w; i++) {
-        put_px(fb, x + i, y, color);
-        put_px(fb, x + i, y + h - 1, color);
-    }
-    for (int i = 0; i < h; i++) {
-        put_px(fb, x, y + i, color);
-        put_px(fb, x + w - 1, y + i, color);
-    }
-}
-
-// 3x5 pixel font for uppercase letters + space + >
-static const unsigned char FONT[28][5] = {
-    {0x7,0x5,0x7,0x5,0x5}, // 0: A
-    {0x6,0x5,0x6,0x5,0x6}, // 1: B
-    {0x7,0x4,0x4,0x4,0x7}, // 2: C
-    {0x6,0x5,0x5,0x5,0x6}, // 3: D
-    {0x7,0x4,0x7,0x4,0x7}, // 4: E
-    {0x7,0x4,0x7,0x4,0x4}, // 5: F
-    {0x7,0x4,0x5,0x5,0x7}, // 6: G
-    {0x5,0x5,0x7,0x5,0x5}, // 7: H
-    {0x7,0x2,0x2,0x2,0x7}, // 8: I
-    {0x1,0x1,0x1,0x5,0x7}, // 9: J
-    {0x5,0x5,0x6,0x5,0x5}, // 10: K
-    {0x4,0x4,0x4,0x4,0x7}, // 11: L
-    {0x5,0x7,0x5,0x5,0x5}, // 12: M
-    {0x5,0x7,0x7,0x5,0x5}, // 13: N
-    {0x7,0x5,0x5,0x5,0x7}, // 14: O
-    {0x7,0x5,0x7,0x4,0x4}, // 15: P
-    {0x7,0x5,0x5,0x7,0x1}, // 16: Q
-    {0x7,0x5,0x7,0x6,0x5}, // 17: R
-    {0x7,0x4,0x7,0x1,0x7}, // 18: S
-    {0x7,0x2,0x2,0x2,0x2}, // 19: T
-    {0x5,0x5,0x5,0x5,0x7}, // 20: U
-    {0x5,0x5,0x5,0x5,0x2}, // 21: V
-    {0x5,0x5,0x5,0x7,0x5}, // 22: W
-    {0x5,0x5,0x2,0x5,0x5}, // 23: X
-    {0x5,0x5,0x2,0x2,0x2}, // 24: Y
-    {0x7,0x1,0x2,0x4,0x7}, // 25: Z
-    {0x0,0x0,0x0,0x0,0x0}, // 26: space
-    {0x4,0x2,0x1,0x2,0x4}, // 27: >
+static const unsigned char FONT[27][5] = {
+    {0x7,0x5,0x7,0x5,0x5}, // A
+    {0x6,0x5,0x6,0x5,0x6}, // B
+    {0x7,0x4,0x4,0x4,0x7}, // C
+    {0x6,0x5,0x5,0x5,0x6}, // D
+    {0x7,0x4,0x7,0x4,0x7}, // E
+    {0x7,0x4,0x7,0x4,0x4}, // F
+    {0x7,0x4,0x5,0x5,0x7}, // G
+    {0x5,0x5,0x7,0x5,0x5}, // H
+    {0x7,0x2,0x2,0x2,0x7}, // I
+    {0x1,0x1,0x1,0x5,0x7}, // J
+    {0x5,0x5,0x6,0x5,0x5}, // K
+    {0x4,0x4,0x4,0x4,0x7}, // L
+    {0x5,0x7,0x5,0x5,0x5}, // M
+    {0x5,0x7,0x7,0x5,0x5}, // N
+    {0x7,0x5,0x5,0x5,0x7}, // O
+    {0x7,0x5,0x7,0x4,0x4}, // P
+    {0x7,0x5,0x5,0x7,0x1}, // Q
+    {0x7,0x5,0x7,0x6,0x5}, // R
+    {0x7,0x4,0x7,0x1,0x7}, // S
+    {0x7,0x2,0x2,0x2,0x2}, // T
+    {0x5,0x5,0x5,0x5,0x7}, // U
+    {0x5,0x5,0x5,0x5,0x2}, // V
+    {0x5,0x5,0x5,0x7,0x5}, // W
+    {0x5,0x5,0x2,0x5,0x5}, // X
+    {0x5,0x5,0x2,0x2,0x2}, // Y
+    {0x7,0x1,0x2,0x4,0x7}, // Z
+    {0x0,0x0,0x0,0x0,0x0}, // space
 };
 
 static int char_to_idx(char c) {
     if (c >= 'A' && c <= 'Z') return c - 'A';
-    if (c == '>') return 27;
     return 26;
 }
 
@@ -111,149 +96,17 @@ static void draw_border(u16* fb, u16 outer, u16 gold) {
     }
 }
 
-static void draw_title_top(u16* fb, u16 outer, u16 gold) {
-    for (int i = 0; i < 256 * 192; i++) {
-        fb[i] = bg_data[i];
-    }
-    draw_border(fb, outer, gold);
-
-    int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
-    int startX = (256 - LOGO_W) / 2;
-    int startY = 18;
-    for (int y = 0; y < LOGO_H; y++) {
-        for (int x = 0; x < LOGO_W; x++) {
-            int idx = y * LOGO_W + x;
-            if (idx >= logo_total) return;
-            u16 color = logo_data[idx];
-            if (color != 0) {
-                put_px(fb, startX + x, startY + y, color);
-            }
-        }
-    }
-}
-
-static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
-    fill_screen(sub_fb, bg_col);
-    if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
-
-    int w = CARDS[idx].w;
-    int h = CARDS[idx].h;
-    const u16* data = CARDS[idx].data;
-    if (w <= 0 || w > 256 || h <= 0 || h > 192 || !data) return;
-
-    int cardX = (256 - w) / 2;
-    int cardY = (192 - h) / 2;
-    for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-            u16 color = data[y * w + x];
-            if (color != 0) {
-                put_px(sub_fb, cardX + x, cardY + y, color);
-            }
-        }
-    }
-}
-
-static void draw_card_scaled(u16* fb, int idx, int dst_x, int dst_y, int dst_w, int dst_h) {
-    if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
-    int w = CARDS[idx].w;
-    int h = CARDS[idx].h;
-    const u16* data = CARDS[idx].data;
-    if (w <= 0 || h <= 0 || !data) return;
-
-    for (int y = 0; y < dst_h; y++) {
-        int src_y = (y * h) / dst_h;
-        for (int x = 0; x < dst_w; x++) {
-            int src_x = (x * w) / dst_w;
-            u16 color = data[src_y * w + src_x];
-            if (color != 0) {
-                put_px(fb, dst_x + x, dst_y + y, color);
-            }
-        }
-    }
-}
-
-static void draw_menu_screen(u16* fb, u16* sub_fb, int menu_idx, u16 bg_col, u16 outer, u16 gold, u16 white) {
-    fill_screen(fb, bg_col);
-    draw_border(fb, outer, gold);
-    draw_text_centered(fb, "MAIN MENU", 72, 3, gold, outer);
-    draw_text_centered(fb, "UP DOWN TO CHOOSE", 120, 1, white, outer);
-
-    fill_screen(sub_fb, bg_col);
-    draw_border(sub_fb, outer, gold);
-
-    u16 c0 = (menu_idx == 0) ? gold : white;
-    u16 c1 = (menu_idx == 1) ? gold : white;
-
-    if (menu_idx == 0) draw_text(sub_fb, ">", 48, 66, 2, gold);
-    draw_text(sub_fb, "BINDER", 68, 66, 2, c0);
-
-    if (menu_idx == 1) draw_text(sub_fb, ">", 48, 108, 2, gold);
-    draw_text(sub_fb, "BACK TO TITLE", 68, 108, 2, c1);
-
-    draw_text_centered(sub_fb, "A SELECT   B TITLE", 164, 1, white, outer);
-}
-
-static void draw_binder_screen(u16* fb, u16* sub_fb, int selected, int display_card,
-                               u16 bg_col, u16 outer, u16 gold, u16 white) {
-    fill_screen(fb, bg_col);
-    draw_border(fb, outer, gold);
-    draw_text_centered(fb, "BINDER PREVIEW", 12, 2, gold, outer);
-
-    if (NUM_CARDS > 0) {
-        int pw = CARDS[selected].w;
-        int ph = CARDS[selected].h;
-        if (ph > 136) {
-            pw = pw * 136 / ph;
-            ph = 136;
-        }
-        int px = (256 - pw) / 2;
-        int py = 36 + (136 - ph) / 2;
-        draw_card_scaled(fb, selected, px, py, pw, ph);
-    }
-
-    fill_screen(sub_fb, bg_col);
-    draw_border(sub_fb, outer, gold);
-    draw_text_centered(sub_fb, "A SET DISPLAY   B BACK", 166, 1, white, outer);
-
-    int count = NUM_CARDS < 3 ? NUM_CARDS : 3;
-    int tw = 64;
-    int th = 89;
-    int gap = 14;
-    int total_w = count * tw + (count - 1) * gap;
-    int start_x = (256 - total_w) / 2;
-    int y = 44;
-
-    for (int i = 0; i < count; i++) {
-        int x = start_x + i * (tw + gap);
-        draw_card_scaled(sub_fb, i, x, y, tw, th);
-
-        if (i == selected) {
-            draw_rect_outline(sub_fb, x - 3, y - 3, tw + 6, th + 6, gold);
-            draw_rect_outline(sub_fb, x - 2, y - 2, tw + 4, th + 4, gold);
-        }
-        if (i == display_card) {
-            draw_text(sub_fb, "SET", x + 26, y - 14, 1, gold);
-        }
-    }
-}
-
-enum {
-    STATE_TITLE  = 0,
-    STATE_MENU   = 1,
-    STATE_BINDER = 2
-};
-
 int main(void) {
     irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
     lcdMainOnTop();
 
-    // --- TOP SCREEN (Direct Framebuffer) ---
+    // --- TOP SCREEN ---
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
     u16* fb = VRAM_A;
 
-    // --- BOTTOM SCREEN (BG2 16-bit Bitmap) ---
+    // --- BOTTOM SCREEN ---
     videoSetModeSub(MODE_5_2D | DISPLAY_BG2_ACTIVE);
     vramSetBankC(VRAM_C_SUB_BG);
     REG_BG2CNT_SUB = BG_BMP16_256x256 | BG_BMP_BASE(0);
@@ -270,89 +123,36 @@ int main(void) {
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 sub_bg_col = RGB15(5, 8, 11)   | BIT(15);
 
-    int state = STATE_TITLE;
-    int display_card = 0;
-    int menu_idx = 0;
-    int binder_idx = 0;
-    int blink_tick = 0;
-    int last_show = 1;
+    // 1. Sky background + border
+    for (int i = 0; i < 256 * 192; i++) {
+        fb[i] = bg_data[i];
+    }
+    draw_border(fb, outer, gold);
 
-    draw_title_top(fb, outer, gold);
+    // 2. Logo
+    int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
+    int startX = (256 - LOGO_W) / 2;
+    int startY = 18;
+    for (int y = 0; y < LOGO_H; y++) {
+        for (int x = 0; x < LOGO_W; x++) {
+            int idx = y * LOGO_W + x;
+            if (idx >= logo_total) break;
+            u16 color = logo_data[idx];
+            if (color != 0) {
+                put_px(fb, startX + x, startY + y, color);
+            }
+        }
+    }
+
+    // 3. Text
     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-    draw_card_static(sub_fb, display_card, sub_bg_col);
 
-    const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
-                           KEY_START | KEY_SELECT | KEY_L | KEY_R;
+    // 4. Solid navy bottom screen
+    fill_screen(sub_fb, sub_bg_col);
 
     while (pmMainLoop()) {
         swiWaitForVBlank();
         scanKeys();
-        u32 down = keysDown();
-
-        if (state == STATE_TITLE) {
-            if (down & START_MASK) {
-                state = STATE_MENU;
-                menu_idx = 0;
-                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
-                continue;
-            }
-
-            blink_tick++;
-            if (blink_tick >= 40) blink_tick = 0;
-            int show = (blink_tick < 24);
-            if (show != last_show) {
-                last_show = show;
-                if (show) {
-                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-                } else {
-                    for (int y = 144; y < 162; y++) {
-                        for (int x = 68; x < 188; x++) {
-                            fb[y * 256 + x] = bg_data[y * 256 + x];
-                        }
-                    }
-                }
-            }
-        } else if (state == STATE_MENU) {
-            if (down & (KEY_UP | KEY_DOWN)) {
-                menu_idx ^= 1;
-                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
-            } else if (down & KEY_B) {
-                state = STATE_TITLE;
-                last_show = 1;
-                blink_tick = 0;
-                draw_title_top(fb, outer, gold);
-                draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-                draw_card_static(sub_fb, display_card, sub_bg_col);
-            } else if (down & (KEY_A | KEY_START)) {
-                if (menu_idx == 0) {
-                    state = STATE_BINDER;
-                    binder_idx = display_card;
-                    draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
-                } else {
-                    state = STATE_TITLE;
-                    last_show = 1;
-                    blink_tick = 0;
-                    draw_title_top(fb, outer, gold);
-                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-                    draw_card_static(sub_fb, display_card, sub_bg_col);
-                }
-            }
-        } else if (state == STATE_BINDER) {
-            int max_cards = NUM_CARDS < 3 ? NUM_CARDS : 3;
-            if (max_cards > 1 && (down & KEY_RIGHT)) {
-                binder_idx = (binder_idx + 1) % max_cards;
-                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
-            } else if (max_cards > 1 && (down & KEY_LEFT)) {
-                binder_idx = (binder_idx - 1 + max_cards) % max_cards;
-                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
-            } else if (down & (KEY_A | KEY_START)) {
-                display_card = binder_idx;
-                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
-            } else if (down & KEY_B) {
-                state = STATE_MENU;
-                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
-            }
-        }
     }
 
     return 0;
