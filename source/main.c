@@ -10,6 +10,12 @@ static inline void put_px(u16* fb, int x, int y, u16 c) {
     }
 }
 
+static void fill_screen(u16* buf, u16 color) {
+    for (int i = 0; i < 256 * 192; i++) {
+        buf[i] = color;
+    }
+}
+
 static const unsigned char FONT[27][5] = {
     {0x7,0x5,0x7,0x5,0x5}, // A
     {0x6,0x5,0x6,0x5,0x6}, // B
@@ -150,6 +156,34 @@ static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 shadow_col) {
     }
 }
 
+static void draw_title(u16* fb, u16* sub_fb, u16 outer, u16 gold, u16 white, u16 shadow_col) {
+    for (int i = 0; i < 256 * 192; i++) {
+        fb[i] = bg_data[i];
+    }
+    draw_border(fb, outer, gold);
+
+    int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
+    int startX = (256 - LOGO_W) / 2;
+    int startY = 18;
+    for (int y = 0; y < LOGO_H; y++) {
+        for (int x = 0; x < LOGO_W; x++) {
+            int idx = y * LOGO_W + x;
+            if (idx >= logo_total) break;
+            u16 color = logo_data[idx];
+            if (color != 0) {
+                put_px(fb, startX + x, startY + y, color);
+            }
+        }
+    }
+
+    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+
+    for (int i = 0; i < 256 * 192; i++) {
+        sub_fb[i] = sub_bg_data[i];
+    }
+    draw_card_bob(sub_fb, 0, BOB_OFFSETS[0], shadow_col);
+}
+
 int main(void) {
     irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
@@ -176,68 +210,68 @@ int main(void) {
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 shadow_col = RGB15(2, 4, 6)    | BIT(15);
+    u16 test_green = RGB15(4, 18, 6)   | BIT(15);
+    u16 test_blue  = RGB15(4, 8, 22)   | BIT(15);
 
-    // 1. Sky background + border
-    for (int i = 0; i < 256 * 192; i++) {
-        fb[i] = bg_data[i];
-    }
-    draw_border(fb, outer, gold);
-
-    // 2. Logo
-    int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
-    int startX = (256 - LOGO_W) / 2;
-    int startY = 18;
-    for (int y = 0; y < LOGO_H; y++) {
-        for (int x = 0; x < LOGO_W; x++) {
-            int idx = y * LOGO_W + x;
-            if (idx >= logo_total) break;
-            u16 color = logo_data[idx];
-            if (color != 0) {
-                put_px(fb, startX + x, startY + y, color);
-            }
-        }
-    }
-
-    // 3. Initial text
-    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-
-    // 4. Draw landscape on bottom screen + initial Bulbasaur card
-    for (int i = 0; i < 256 * 192; i++) {
-        sub_fb[i] = sub_bg_data[i];
-    }
-    draw_card_bob(sub_fb, 0, BOB_OFFSETS[0], shadow_col);
-
+    int in_test = 0;
     int blink_tick = 0;
     int last_show = 1;
     int bob_tick = 0;
     int bob_idx = 0;
 
+    draw_title(fb, sub_fb, outer, gold, white, shadow_col);
+
     while (pmMainLoop()) {
         swiWaitForVBlank();
         scanKeys();
+        u32 down = keysDown();
 
-        // Gentle card bob every 4 frames
-        bob_tick++;
-        if (bob_tick >= 4) {
-            bob_tick = 0;
-            bob_idx = (bob_idx + 1) & 15;
-            draw_card_bob(sub_fb, 0, BOB_OFFSETS[bob_idx], shadow_col);
-        }
+        if (!in_test) {
+            if (down != 0) {
+                in_test = 1;
+                fill_screen(fb, test_green);
+                draw_border(fb, outer, gold);
+                draw_text_centered(fb, "TOP SCREEN OK", 88, 2, white, outer);
 
-        // Blinking PRESS START
-        blink_tick++;
-        if (blink_tick >= 40) blink_tick = 0;
-        int show = (blink_tick < 24);
-        if (show != last_show) {
-            last_show = show;
-            if (show) {
-                draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-            } else {
-                for (int y = 144; y < 162; y++) {
-                    for (int x = 68; x < 188; x++) {
-                        fb[y * 256 + x] = bg_data[y * 256 + x];
+                fill_screen(sub_fb, test_blue);
+                draw_border(sub_fb, outer, gold);
+                draw_text_centered(sub_fb, "BOTTOM SCREEN OK", 80, 2, white, outer);
+                draw_text_centered(sub_fb, "PRESS B TO RETURN", 116, 1, white, outer);
+                continue;
+            }
+
+            // Gentle card bob every 4 frames
+            bob_tick++;
+            if (bob_tick >= 4) {
+                bob_tick = 0;
+                bob_idx = (bob_idx + 1) & 15;
+                draw_card_bob(sub_fb, 0, BOB_OFFSETS[bob_idx], shadow_col);
+            }
+
+            // Blinking PRESS START
+            blink_tick++;
+            if (blink_tick >= 40) blink_tick = 0;
+            int show = (blink_tick < 24);
+            if (show != last_show) {
+                last_show = show;
+                if (show) {
+                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                } else {
+                    for (int y = 144; y < 162; y++) {
+                        for (int x = 68; x < 188; x++) {
+                            fb[y * 256 + x] = bg_data[y * 256 + x];
+                        }
                     }
                 }
+            }
+        } else {
+            if (down & KEY_B) {
+                in_test = 0;
+                blink_tick = 0;
+                last_show = 1;
+                bob_tick = 0;
+                bob_idx = 0;
+                draw_title(fb, sub_fb, outer, gold, white, shadow_col);
             }
         }
     }
