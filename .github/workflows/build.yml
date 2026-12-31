@@ -17,7 +17,7 @@ jobs:
 
       - name: Convert PNG assets to C headers
         run: |
-          pip install pillow
+          apt-get update && apt-get install -y python3 python3-pil
           python3 convert.py
 
       - name: Compile .nds ROM
