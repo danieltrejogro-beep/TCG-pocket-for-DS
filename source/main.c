@@ -20,6 +20,15 @@ static const unsigned char FONT[7][5] = {
     {0x0,0x0,0x0,0x0,0x0}, // space (6)
 };
 
+static const u16 TEST_COLORS[6] = {
+    RGB15(31,  0,  0) | BIT(15), // Red
+    RGB15( 0, 31,  0) | BIT(15), // Green
+    RGB15( 0,  0, 31) | BIT(15), // Blue
+    RGB15(31, 31,  0) | BIT(15), // Yellow
+    RGB15(31,  0, 31) | BIT(15), // Magenta
+    RGB15( 0, 31, 31) | BIT(15)  // Cyan
+};
+
 static void draw_glyph(u16* fb, int idx, int x, int y, int scale, u16 color) {
     for (int row = 0; row < 5; row++) {
         for (int col = 0; col < 3; col++) {
@@ -47,22 +56,28 @@ static void draw_press_start(u16* fb, int y, u16 color, u16 shadow) {
     }
 }
 
-static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
+static void fill_screen(u16* buf, u16 color) {
     for (int i = 0; i < 256 * 192; i++) {
-        sub_fb[i] = bg_col;
+        buf[i] = color;
     }
+}
+
+static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
+    fill_screen(sub_fb, bg_col);
 
     if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
 
-    CardInfo c = CARDS[idx];
-    if (c.w <= 0 || c.h <= 0 || !c.data) return;
+    int w = CARDS[idx].w;
+    int h = CARDS[idx].h;
+    const u16* data = CARDS[idx].data;
+    if (w <= 0 || h <= 0 || data == 0) return;
 
-    int cardX = (256 - c.w) / 2;
-    int cardY = (192 - c.h) / 2;
+    int cardX = (256 - w) / 2;
+    int cardY = (192 - h) / 2;
 
-    for (int y = 0; y < c.h; y++) {
-        for (int x = 0; x < c.w; x++) {
-            u16 color = c.data[y * c.w + x];
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            u16 color = data[y * w + x];
             if (color != 0) {
                 put_px(sub_fb, cardX + x, cardY + y, color);
             }
@@ -70,14 +85,8 @@ static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
     }
 }
 
-static void fill_screen(u16* buf, u16 color) {
-    for (int i = 0; i < 256 * 192; i++) {
-        buf[i] = color;
-    }
-}
-
 static void wait_tick(void) {
-    for (volatile int i = 0; i < 15000; i++) {}
+    for (volatile int i = 0; i < 20000; i++) {}
 }
 
 int main(void) {
@@ -147,14 +156,6 @@ int main(void) {
     int game_started = 0;
     int color_idx = 0;
     int color_tick = 0;
-    const u16 test_colors[6] = {
-        RGB15(31,  0,  0) | BIT(15), // Red
-        RGB15( 0, 31,  0) | BIT(15), // Green
-        RGB15( 0,  0, 31) | BIT(15), // Blue
-        RGB15(31, 31,  0) | BIT(15), // Yellow
-        RGB15(31,  0, 31) | BIT(15), // Magenta
-        RGB15( 0, 31, 31) | BIT(15)  // Cyan
-    };
 
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
@@ -172,33 +173,34 @@ int main(void) {
                 game_started = 1;
                 color_idx = 0;
                 color_tick = 0;
-                fill_screen(fb, test_colors[0]);
-                fill_screen(sub_fb, test_colors[1]);
-                continue;
-            }
-
-            if (NUM_CARDS > 1) {
-                if (down & KEY_RIGHT) {
-                    active_card = (active_card + 1) % NUM_CARDS;
-                    draw_card_static(sub_fb, active_card, sub_bg_col);
-                } else if (down & KEY_LEFT) {
-                    active_card = (active_card - 1 + NUM_CARDS) % NUM_CARDS;
-                    draw_card_static(sub_fb, active_card, sub_bg_col);
+                fill_screen(fb, TEST_COLORS[0]);
+                fill_screen(sub_fb, TEST_COLORS[1]);
+            } else {
+                if (NUM_CARDS > 1) {
+                    if (down & KEY_RIGHT) {
+                        active_card++;
+                        if (active_card >= NUM_CARDS) active_card = 0;
+                        draw_card_static(sub_fb, active_card, sub_bg_col);
+                    } else if (down & KEY_LEFT) {
+                        active_card--;
+                        if (active_card < 0) active_card = NUM_CARDS - 1;
+                        draw_card_static(sub_fb, active_card, sub_bg_col);
+                    }
                 }
-            }
 
-            frame++;
-            if (frame >= 80) frame = 0;
+                frame++;
+                if (frame >= 80) frame = 0;
 
-            int show = (frame < 45);
-            if (show != last_show) {
-                last_show = show;
-                if (show) {
-                    draw_press_start(fb, 146, white, outer);
-                } else {
-                    for (int y = 144; y < 162; y++) {
-                        for (int x = 68; x < 188; x++) {
-                            fb[y * 256 + x] = bg_data[y * 256 + x];
+                int show = (frame < 45);
+                if (show != last_show) {
+                    last_show = show;
+                    if (show) {
+                        draw_press_start(fb, 146, white, outer);
+                    } else {
+                        for (int y = 144; y < 162; y++) {
+                            for (int x = 68; x < 188; x++) {
+                                fb[y * 256 + x] = bg_data[y * 256 + x];
+                            }
                         }
                     }
                 }
@@ -207,9 +209,10 @@ int main(void) {
             color_tick++;
             if (color_tick >= 40) {
                 color_tick = 0;
-                color_idx = (color_idx + 1) % 6;
-                fill_screen(fb, test_colors[color_idx]);
-                fill_screen(sub_fb, test_colors[(color_idx + 3) % 6]);
+                color_idx++;
+                if (color_idx >= 6) color_idx = 0;
+                fill_screen(fb, TEST_COLORS[color_idx]);
+                fill_screen(sub_fb, TEST_COLORS[(color_idx + 3) % 6]);
             }
         }
     }
