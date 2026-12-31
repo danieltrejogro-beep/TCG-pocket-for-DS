@@ -48,12 +48,11 @@ static void draw_press_start(u16* fb, int y, u16 color, u16 shadow) {
 }
 
 static void draw_active_card(u16* sub_fb, int idx, u16 bg_col) {
-    // Clear bottom screen
     for (int i = 0; i < 256 * 192; i++) {
         sub_fb[i] = bg_col;
     }
 
-    if (NUM_CARDS == 0) return;
+    if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
 
     CardInfo c = CARDS[idx];
     int cardX = (256 - c.w) / 2;
@@ -79,7 +78,7 @@ int main(void) {
     u16 gold  = RGB15(31, 25, 6)  | BIT(15);
     u16 white = RGB15(31, 31, 31) | BIT(15);
 
-    // 1. Background from assets/bg.jpg
+    // 1. Background
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
     }
@@ -114,15 +113,21 @@ int main(void) {
         }
     }
 
-    // --- BOTTOM SCREEN (Sub Engine, VRAM_C 16-bit bitmap) ---
-    videoSetModeSub(MODE_5_2D);
+    // --- BOTTOM SCREEN (Sub Engine, direct VRAM_C 16-bit bitmap) ---
+    videoSetModeSub(MODE_5_2D | DISPLAY_BG2_ACTIVE);
     vramSetBankC(VRAM_C_SUB_BG);
-    int bg_sub = bgInitSub(2, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
-    u16* sub_fb = bgGetGfxPtr(bg_sub);
+    REG_BG2CNT_SUB = BG_BMP16_256x256 | BG_BMP_BASE(0);
+    REG_BG2PA_SUB = 1 << 8;
+    REG_BG2PB_SUB = 0;
+    REG_BG2PC_SUB = 0;
+    REG_BG2PD_SUB = 1 << 8;
+    REG_BG2X_SUB = 0;
+    REG_BG2Y_SUB = 0;
 
+    u16* sub_fb = BG_BMP_RAM_SUB(0);
     u16 sub_bg_col = RGB15(5, 8, 11) | BIT(15);
 
-    int active_card = 0; // Starts on 0001_bulbasaur
+    int active_card = 0;
     draw_active_card(sub_fb, active_card, sub_bg_col);
 
     // 4. Main loop: blink PRESS START + handle D-Pad card switching
