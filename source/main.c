@@ -1,5 +1,8 @@
 #include <nds.h>
 
+// Helper to convert 8-bit HTML RGB (#RRGGBB) to DS 15-bit RGB
+#define RGB8(r, g, b) (RGB15((r) >> 3, (g) >> 3, (b) >> 3) | BIT(15))
+
 // --- Crisp 5x7 Pixel Font ---
 const unsigned char FONT_5X7[37][7] = {
     {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, // 0
@@ -39,6 +42,27 @@ const unsigned char FONT_5X7[37][7] = {
     {0x11,0x11,0x0A,0x04,0x04,0x04,0x04}, // Y
     {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, // Z
     {0x00,0x00,0x00,0x00,0x00,0x00,0x00}  // space
+};
+
+// 16x16 Bulbasaur sprite directly from your SVG colors:
+// 0=none, 1=outline, 2=bulbDark, 3=bulbLight, 4=body, 5=bodyLight, 6=spot, 7=white, 8=eye
+const unsigned char BULBASAUR_16X16[16][16] = {
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+    {0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0},
+    {0,0,0,0,0,0,1,2,2,1,1,0,0,0,0,0},
+    {0,0,0,0,0,0,1,3,3,2,2,1,0,0,0,0},
+    {0,0,0,0,0,1,1,3,3,1,3,1,0,0,0,0},
+    {0,0,0,1,5,5,5,4,1,1,1,1,1,0,0,0},
+    {0,0,1,4,5,6,5,4,4,4,4,4,1,0,0,0},
+    {0,0,1,4,7,8,4,4,6,4,4,4,1,0,0,0},
+    {0,0,1,4,4,4,4,4,4,4,4,4,1,0,0,0},
+    {0,0,0,1,4,4,4,4,1,1,1,1,0,0,0,0},
+    {0,0,0,1,4,4,1,0,0,4,4,1,0,0,0,0},
+    {0,0,0,0,1,1,0,0,0,1,1,0,0,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0}
 };
 
 int charIndex(char c) {
@@ -83,33 +107,9 @@ void drawText(u16* fb, const char* str, int x, int y, int scale, u16 color) {
     }
 }
 
-// Fast, zero-division diagonal sunburst-style backdrop
-void drawBackdrop(u16* fb, u16 c1, u16 c2) {
-    for (int y = 0; y < 192; y++) {
-        for (int x = 0; x < 256; x++) {
-            if (((x + y) >> 4) & 1) {
-                fb[y * 256 + x] = c1;
-            } else {
-                fb[y * 256 + x] = c2;
-            }
-        }
-    }
-}
-
-// Simple pixel-art Bulbasaur preview card
-void drawBulbasaurCard(u16* fb, int x, int y) {
-    u16 borderGold = RGB15(28, 22, 5) | BIT(15);
-    u16 cardGreen  = RGB15(12, 22, 10) | BIT(15);
-    u16 frameWhite = RGB15(30, 31, 28) | BIT(15);
-    u16 bulbDark   = RGB15(2, 8, 4) | BIT(15);
-    u16 bulbGreen  = RGB15(6, 22, 12) | BIT(15);
-
-    fillRect(fb, x, y, 76, 80, borderGold);
-    fillRect(fb, x + 3, y + 3, 70, 74, cardGreen);
-    fillRect(fb, x + 8, y + 10, 60, 42, frameWhite);
-    fillRect(fb, x + 24, y + 26, 24, 18, bulbGreen);
-    fillRect(fb, x + 30, y + 18, 12, 10, bulbDark);
-    fillRect(fb, x + 42, y + 30, 4, 4, RGB15(31, 0, 0) | BIT(15));
+void drawTextShadow(u16* fb, const char* str, int x, int y, int scale, u16 fg, u16 shadow) {
+    drawText(fb, str, x + 2, y + 2, scale, shadow);
+    drawText(fb, str, x, y, scale, fg);
 }
 
 void clearScreen(u16* fb, u16 color) {
@@ -118,14 +118,89 @@ void clearScreen(u16* fb, u16 color) {
     }
 }
 
-void drawTitleScreen(u16* fb, u16 colSky, u16 colSkyLight, u16 colDarkBlue, u16 colNavy, u16 colGold, u16 colWhite) {
-    drawBackdrop(fb, colSky, colSkyLight);
-    fillRect(fb, 12, 20, 232, 54, colDarkBlue);
-    fillRect(fb, 14, 22, 228, 50, colNavy);
+// Fast diagonal sky stripes matching #6bc4ff / #a3dcff from your HTML
+void drawSkyBackdrop(u16* fb) {
+    u16 c1 = RGB8(0x6b, 0xc4, 0xff);
+    u16 c2 = RGB8(0xa3, 0xdc, 0xff);
+    for (int y = 0; y < 192; y++) {
+        for (int x = 0; x < 256; x++) {
+            fb[y * 256 + x] = (((x + y) >> 4) & 1) ? c1 : c2;
+        }
+    }
+}
 
-    drawText(fb, "POKEMON", 54, 28, 3, colGold);
-    drawText(fb, "TRADING CARD GAME", 28, 56, 1, colWhite);
-    drawText(fb, "POCKET FOR DS", 46, 84, 2, colGold);
+void drawTitleScreen(u16* fb) {
+    u16 colYellow  = RGB8(0xff, 0xcb, 0x05);
+    u16 colBlueOut = RGB8(0x1d, 0x4e, 0x9e);
+    u16 colNavy    = RGB8(0x0f, 0x29, 0x57);
+    u16 colRedTop  = RGB8(0xe6, 0x22, 0x22);
+    u16 colRedBot  = RGB8(0xb3, 0x12, 0x12);
+    u16 colWhite   = RGB8(0xff, 0xff, 0xff);
+    u16 colDark    = RGB8(0x18, 0x23, 0x38);
+
+    drawSkyBackdrop(fb);
+
+    // POKEMON logo text with crisp blue outline shadow
+    drawTextShadow(fb, "POKEMON", 44, 22, 4, colYellow, colBlueOut);
+
+    // Red TRADING CARD GAME banner
+    fillRect(fb, 26, 62, 204, 26, colWhite);
+    fillRect(fb, 28, 64, 200, 22, colBlueOut);
+    fillRect(fb, 30, 66, 196, 9,  colRedTop);
+    fillRect(fb, 30, 75, 196, 9,  colRedBot);
+    drawText(fb, "TRADING CARD GAME", 44, 71, 1, colWhite);
+
+    // Subtitle
+    drawTextShadow(fb, "POCKET FOR DS", 48, 102, 2, colYellow, colNavy);
+
+    // Version footer
+    drawTextShadow(fb, "V0 1 PROTOTYPE", 68, 174, 1, colWhite, colDark);
+}
+
+void drawBulbasaurCard(u16* fb, int x, int y) {
+    u16 palette[9] = {
+        0,
+        RGB8(0x1b, 0x26, 0x1d), // 1 outline
+        RGB8(0x38, 0x8e, 0x3c), // 2 bulbDark
+        RGB8(0x66, 0xbb, 0x6a), // 3 bulbLight
+        RGB8(0x4d, 0xb6, 0xac), // 4 body
+        RGB8(0x80, 0xcb, 0xc4), // 5 bodyLight
+        RGB8(0x00, 0x69, 0x5c), // 6 spot
+        RGB8(0xff, 0xff, 0xff), // 7 white
+        RGB8(0xd3, 0x2f, 0x2f)  // 8 eye
+    };
+
+    // Classic yellow card border (#f2ce3b) & grass green fill (#6ea843)
+    fillRect(fb, x, y, 86, 114, RGB8(0xf2, 0xce, 0x3b));
+    fillRect(fb, x + 5, y + 5, 76, 104, RGB8(0x6e, 0xa8, 0x43));
+
+    // Card header bar & HP 60
+    fillRect(fb, x + 10, y + 10, 22, 3, RGB8(0x3d, 0x5c, 0x24));
+    drawText(fb, "HP 60", x + 10, y + 16, 1, RGB8(0x24, 0x3b, 0x12));
+    // Grass orb
+    fillRect(fb, x + 64, y + 10, 10, 10, RGB8(0x1e, 0x6b, 0x18));
+    fillRect(fb, x + 66, y + 12, 4, 4, RGB8(0x7c, 0xe8, 0x68));
+
+    // Art window (#f4f7f2) with gold frame (#e6c645)
+    fillRect(fb, x + 8, y + 26, 70, 50, RGB8(0xe6, 0xc6, 0x45));
+    fillRect(fb, x + 11, y + 29, 64, 44, RGB8(0xf4, 0xf7, 0xf2));
+
+    // Draw your 16x16 Bulbasaur sprite at 2x scale
+    int sx = x + 27;
+    int sy = y + 35;
+    for (int r = 0; r < 16; r++) {
+        for (int c = 0; c < 16; c++) {
+            unsigned char p = BULBASAUR_16X16[r][c];
+            if (p != 0) {
+                fillRect(fb, sx + c * 2, sy + r * 2, 2, 2, palette[p]);
+            }
+        }
+    }
+
+    // Move divider lines
+    fillRect(fb, x + 10, y + 86, 48, 2, RGB8(0x28, 0x42, 0x14));
+    fillRect(fb, x + 10, y + 92, 62, 2, RGB8(0x3d, 0x5c, 0x24));
+    fillRect(fb, x + 10, y + 100, 40, 2, RGB8(0x28, 0x42, 0x14));
 }
 
 int main(void) {
@@ -134,29 +209,18 @@ int main(void) {
     videoSetModeSub(MODE_0_2D);
 
     u16* fb = VRAM_A;
-
-    u16 colSky      = RGB15(10, 20, 31) | BIT(15);
-    u16 colSkyLight = RGB15(18, 25, 31) | BIT(15);
-    u16 colDarkBlue = RGB15(2, 6, 20) | BIT(15);
-    u16 colNavy     = RGB15(1, 4, 12) | BIT(15);
-    u16 colGold     = RGB15(31, 24, 4) | BIT(15);
-    u16 colWhite    = RGB15(31, 31, 31) | BIT(15);
-    u16 colGreen    = RGB15(4, 28, 10) | BIT(15);
-    u16 colBlack    = RGB15(1, 2, 4) | BIT(15);
-
     int state = 0; // 0 = LOADING, 1 = TITLE, 2 = HUB
     int frameCount = 0;
 
     // Loading screen
-    clearScreen(fb, colNavy);
+    clearScreen(fb, RGB8(0x0b, 0x0d, 0x10));
     BG_PALETTE_SUB[0] = RGB15(1, 3, 10);
 
-    drawText(fb, "LOADING", 80, 60, 2, colWhite);
-    fillRect(fb, 38, 92, 180, 22, colWhite);
-    fillRect(fb, 40, 94, 176, 18, colBlack);
+    drawText(fb, "LOADING", 86, 62, 2, RGB8(0xff, 0xff, 0xff));
+    fillRect(fb, 38, 92, 180, 22, RGB8(0xff, 0xff, 0xff));
+    fillRect(fb, 40, 94, 176, 18, RGB8(0x14, 0x17, 0x1c));
 
     while (1) {
-        // Wait for VBlank directly using hardware scanline register (cannot hang!)
         while (REG_VCOUNT >= 192);
         while (REG_VCOUNT < 192);
 
@@ -165,39 +229,45 @@ int main(void) {
         int down = keysDown();
 
         if (state == 0) {
-            int fillW = (frameCount * 176) / 120;
+            int fillW = (frameCount * 176) / 90;
             if (fillW > 176) fillW = 176;
-            fillRect(fb, 40, 94, fillW, 18, colGold);
+            fillRect(fb, 40, 94, fillW, 18, RGB8(0xff, 0xcb, 0x05));
 
-            if (frameCount >= 135) {
+            if (frameCount >= 100) {
                 state = 1;
                 frameCount = 0;
-                drawTitleScreen(fb, colSky, colSkyLight, colDarkBlue, colNavy, colGold, colWhite);
-                BG_PALETTE_SUB[0] = RGB15(2, 6, 16);
+                drawTitleScreen(fb);
+                BG_PALETTE_SUB[0] = RGB15(5, 8, 11); // matches #2b445c
             }
         }
         else if (state == 1) {
             if ((frameCount / 30) % 2 == 0) {
-                drawText(fb, "PRESS START", 60, 134, 2, colWhite);
+                drawTextShadow(fb, "PRESS START", 62, 138, 2, RGB8(0xff, 0xff, 0xff), RGB8(0x18, 0x23, 0x38));
             } else {
-                fillRect(fb, 55, 132, 150, 18, colSky);
+                // Redraw small strip of sky behind PRESS START
+                u16 c1 = RGB8(0x6b, 0xc4, 0xff);
+                u16 c2 = RGB8(0xa3, 0xdc, 0xff);
+                for (int y = 136; y < 158; y++) {
+                    for (int x = 58; x < 204; x++) {
+                        fb[y * 256 + x] = (((x + y) >> 4) & 1) ? c1 : c2;
+                    }
+                }
             }
 
             if ((down & KEY_START) || (down & KEY_A) || (down & KEY_TOUCH)) {
                 state = 2;
-                clearScreen(fb, colDarkBlue);
-                drawText(fb, "MAIN HUB", 72, 16, 2, colGold);
-                drawText(fb, "CASH 15", 80, 48, 2, colGreen);
-                drawText(fb, "CARD PACKS", 68, 78, 2, colWhite);
-                drawBulbasaurCard(fb, 90, 104);
-                BG_PALETTE_SUB[0] = RGB15(2, 16, 8);
+                clearScreen(fb, RGB8(0x2b, 0x44, 0x5c));
+                drawTextShadow(fb, "MAIN HUB", 80, 12, 2, RGB8(0xff, 0xcb, 0x05), RGB8(0x14, 0x17, 0x1c));
+                drawTextShadow(fb, "CASH 15", 86, 36, 2, RGB8(0x66, 0xbb, 0x6a), RGB8(0x14, 0x17, 0x1c));
+                drawBulbasaurCard(fb, 85, 62);
+                BG_PALETTE_SUB[0] = RGB15(5, 8, 11);
             }
         }
         else if (state == 2) {
             if (down & KEY_SELECT) {
                 state = 1;
                 frameCount = 0;
-                drawTitleScreen(fb, colSky, colSkyLight, colDarkBlue, colNavy, colGold, colWhite);
+                drawTitleScreen(fb);
             }
         }
     }
