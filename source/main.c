@@ -125,11 +125,14 @@ static void draw_title_top(u16* fb, u16 outer, u16 gold) {
     }
     draw_border(fb, outer, gold);
 
+    int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
     int startX = (256 - LOGO_W) / 2;
     int startY = 18;
     for (int y = 0; y < LOGO_H; y++) {
         for (int x = 0; x < LOGO_W; x++) {
-            u16 color = logo_data[y * LOGO_W + x];
+            int idx = y * LOGO_W + x;
+            if (idx >= logo_total) return;
+            u16 color = logo_data[idx];
             if (color != 0) {
                 put_px(fb, startX + x, startY + y, color);
             }
