@@ -101,7 +101,6 @@ static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col) 
 }
 
 int main(void) {
-    irqInit();
     irqEnable(IRQ_VBLANK);
 
     // --- TOP SCREEN (Main Engine, VRAM_A) ---
