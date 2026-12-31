@@ -115,6 +115,7 @@ static void draw_title_top(u16* fb, u16 outer, u16 gold) {
         fb[i] = bg_data[i];
     }
     draw_border(fb, outer, gold);
+    return; // <-- temporary test: skips logo_data loop
 
     int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
     int startX = (256 - LOGO_W) / 2;
