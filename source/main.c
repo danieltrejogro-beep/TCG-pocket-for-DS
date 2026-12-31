@@ -3,10 +3,6 @@
 #include "logo.h"
 #include "cards.h"
 
-// Off-screen buffers: draw here, then copy to VRAM during VBlank
-static u16 top_buf[256 * 192] ALIGN(32);
-static u16 sub_buf[256 * 192] ALIGN(32);
-
 static inline void put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
         fb[y * 256 + x] = c;
@@ -206,7 +202,7 @@ static void draw_binder_screen(u16* fb, u16* sub_fb, int selected, int display_c
     if (NUM_CARDS > 0) {
         int pw = CARDS[selected].w;
         int ph = CARDS[selected].h;
-        if (ph > 136) {               // shrink to fit, keeping aspect ratio
+        if (ph > 136) {
             pw = pw * 136 / ph;
             ph = 136;
         }
@@ -255,6 +251,7 @@ int main(void) {
     // --- TOP SCREEN (Direct Framebuffer) ---
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
+    u16* fb = VRAM_A;
 
     // --- BOTTOM SCREEN (BG2 16-bit Bitmap) ---
     videoSetModeSub(MODE_5_2D | DISPLAY_BG2_ACTIVE);
@@ -266,9 +263,7 @@ int main(void) {
     REG_BG2PD_SUB = 1 << 8;
     REG_BG2X_SUB = 0;
     REG_BG2Y_SUB = 0;
-
-    u16* fb = top_buf;
-    u16* sub_fb = sub_buf;
+    u16* sub_fb = BG_BMP_RAM_SUB(0);
 
     u16 outer      = RGB15(3, 8, 18)   | BIT(15);
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
@@ -281,7 +276,6 @@ int main(void) {
     int binder_idx = 0;
     int blink_tick = 0;
     int last_show = 1;
-    bool dirty = true;
 
     draw_title_top(fb, outer, gold);
     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
@@ -292,18 +286,8 @@ int main(void) {
 
     while (pmMainLoop()) {
         swiWaitForVBlank();
-
-        if (dirty) {
-            DC_FlushRange(top_buf, sizeof(top_buf));
-            DC_FlushRange(sub_buf, sizeof(sub_buf));
-            dmaCopy(top_buf, VRAM_A, sizeof(top_buf));
-            dmaCopy(sub_buf, BG_BMP_RAM_SUB(0), sizeof(sub_buf));
-            dirty = false;
-        }
-
         scanKeys();
         u32 down = keysDown();
-        if (down) dirty = true;
 
         if (state == STATE_TITLE) {
             if (down & START_MASK) {
@@ -318,7 +302,6 @@ int main(void) {
             int show = (blink_tick < 24);
             if (show != last_show) {
                 last_show = show;
-                dirty = true;
                 if (show) {
                     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
                 } else {
