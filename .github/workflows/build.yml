@@ -15,6 +15,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Convert PNG assets to C headers
+        run: |
+          pip install pillow
+          python3 convert.py
+
       - name: Compile .nds ROM
         run: make
 
@@ -23,4 +28,3 @@ jobs:
         with:
           name: TCG-pocket-for-DS-ROM
           path: TCG-pocket-for-DS.nds
-          
