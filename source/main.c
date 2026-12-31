@@ -111,9 +111,7 @@ static void draw_border(u16* fb, u16 outer, u16 gold) {
 }
 
 static void draw_title_top(u16* fb, u16 outer, u16 gold) {
-    for (int i = 0; i < 256 * 192; i++) {
-        fb[i] = bg_data[i];
-    }
+    dmaCopy(bg_data, fb, 256 * 192 * 2);
     draw_border(fb, outer, gold);
 
     int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
@@ -240,33 +238,20 @@ enum {
 };
 
 int main(void) {
-    irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
     lcdMainOnTop();
 
-    // --- TOP SCREEN (Main 2D Bitmap) ---
-    videoSetMode(MODE_5_2D | DISPLAY_BG2_ACTIVE);
-    vramSetBankA(VRAM_A_MAIN_BG);
-    REG_BG2CNT = BG_BMP16_256x256 | BG_BMP_BASE(0);
-    REG_BG2PA = 1 << 8;
-    REG_BG2PB = 0;
-    REG_BG2PC = 0;
-    REG_BG2PD = 1 << 8;
-    REG_BG2X = 0;
-    REG_BG2Y = 0;
-    u16* fb = BG_BMP_RAM(0);
+    // --- TOP SCREEN (Main 16-bit Bitmap on BG3) ---
+    videoSetMode(MODE_5_2D);
+    vramSetBankA(VRAM_A_MAIN_BG_0x06000000);
+    int bg_main = bgInit(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
+    u16* fb = bgGetGfxPtr(bg_main);
 
-    // --- BOTTOM SCREEN (Sub 2D Bitmap) ---
-    videoSetModeSub(MODE_5_2D | DISPLAY_BG2_ACTIVE);
-    vramSetBankC(VRAM_C_SUB_BG);
-    REG_BG2CNT_SUB = BG_BMP16_256x256 | BG_BMP_BASE(0);
-    REG_BG2PA_SUB = 1 << 8;
-    REG_BG2PB_SUB = 0;
-    REG_BG2PC_SUB = 0;
-    REG_BG2PD_SUB = 1 << 8;
-    REG_BG2X_SUB = 0;
-    REG_BG2Y_SUB = 0;
-    u16* sub_fb = BG_BMP_RAM_SUB(0);
+    // --- BOTTOM SCREEN (Sub 16-bit Bitmap on BG3) ---
+    videoSetModeSub(MODE_5_2D);
+    vramSetBankC(VRAM_C_SUB_BG_0x06200000);
+    int bg_sub = bgInitSub(3, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
+    u16* sub_fb = bgGetGfxPtr(bg_sub);
 
     u16 outer      = RGB15(3, 8, 18)   | BIT(15);
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
@@ -278,9 +263,10 @@ int main(void) {
     int menu_idx = 0;
     int binder_idx = 0;
 
+    // Draw bottom card first, then top title + PRESS START
+    draw_card_static(sub_fb, display_card, sub_bg_col);
     draw_title_top(fb, outer, gold);
     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-    draw_card_static(sub_fb, display_card, sub_bg_col);
 
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
@@ -302,9 +288,9 @@ int main(void) {
                 draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
             } else if (down & KEY_B) {
                 state = STATE_TITLE;
+                draw_card_static(sub_fb, display_card, sub_bg_col);
                 draw_title_top(fb, outer, gold);
                 draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-                draw_card_static(sub_fb, display_card, sub_bg_col);
             } else if (down & (KEY_A | KEY_START)) {
                 if (menu_idx == 0) {
                     state = STATE_BINDER;
@@ -312,9 +298,9 @@ int main(void) {
                     draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
                 } else {
                     state = STATE_TITLE;
+                    draw_card_static(sub_fb, display_card, sub_bg_col);
                     draw_title_top(fb, outer, gold);
                     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-                    draw_card_static(sub_fb, display_card, sub_bg_col);
                 }
             }
         } else if (state == STATE_BINDER) {
