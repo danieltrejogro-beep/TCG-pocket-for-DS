@@ -1,6 +1,7 @@
 #include <nds.h>
 #include "bg.h"
 #include "logo.h"
+#include "cards.h"
 
 static inline void put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
@@ -144,15 +145,50 @@ int main(void) {
         }
     }
 
-    // 3. Text
+    // 3. Initial text
     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
 
     // 4. Solid navy bottom screen
     fill_screen(sub_fb, sub_bg_col);
 
+    // 5. Single static card (Bulbasaur)
+    if (NUM_CARDS > 0 && CARDS[0].data) {
+        int w = CARDS[0].w;
+        int h = CARDS[0].h;
+        int cardX = (256 - w) / 2;
+        int cardY = (192 - h) / 2;
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                u16 color = CARDS[0].data[y * w + x];
+                if (color != 0) {
+                    put_px(sub_fb, cardX + x, cardY + y, color);
+                }
+            }
+        }
+    }
+
+    int blink_tick = 0;
+    int last_show = 1;
+
     while (pmMainLoop()) {
         swiWaitForVBlank();
         scanKeys();
+
+        blink_tick++;
+        if (blink_tick >= 40) blink_tick = 0;
+        int show = (blink_tick < 24);
+        if (show != last_show) {
+            last_show = show;
+            if (show) {
+                draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+            } else {
+                for (int y = 144; y < 162; y++) {
+                    for (int x = 68; x < 188; x++) {
+                        fb[y * 256 + x] = bg_data[y * 256 + x];
+                    }
+                }
+            }
+        }
     }
 
     return 0;
