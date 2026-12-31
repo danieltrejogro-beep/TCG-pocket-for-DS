@@ -15,6 +15,14 @@ static void fill_screen(u16* buf, u16 color) {
     }
 }
 
+static void draw_box(u16* fb, int x, int y, int w, int h, u16 color) {
+    for (int dy = 0; dy < h; dy++) {
+        for (int dx = 0; dx < w; dx++) {
+            put_px(fb, x + dx, y + dy, color);
+        }
+    }
+}
+
 static void draw_rect_outline(u16* fb, int x, int y, int w, int h, u16 color) {
     for (int i = 0; i < w; i++) {
         put_px(fb, x + i, y, color);
@@ -28,34 +36,34 @@ static void draw_rect_outline(u16* fb, int x, int y, int w, int h, u16 color) {
 
 // 3x5 pixel font for uppercase letters + space + >
 static const unsigned char FONT[28][5] = {
-    {0x7,0x5,0x7,0x5,0x5}, // 0: A
-    {0x6,0x5,0x6,0x5,0x6}, // 1: B
-    {0x7,0x4,0x4,0x4,0x7}, // 2: C
-    {0x6,0x5,0x5,0x5,0x6}, // 3: D
-    {0x7,0x4,0x7,0x4,0x7}, // 4: E
-    {0x7,0x4,0x7,0x4,0x4}, // 5: F
-    {0x7,0x4,0x5,0x5,0x7}, // 6: G
-    {0x5,0x5,0x7,0x5,0x5}, // 7: H
-    {0x7,0x2,0x2,0x2,0x7}, // 8: I
-    {0x1,0x1,0x1,0x5,0x7}, // 9: J
-    {0x5,0x5,0x6,0x5,0x5}, // 10: K
-    {0x4,0x4,0x4,0x4,0x7}, // 11: L
-    {0x5,0x7,0x5,0x5,0x5}, // 12: M
-    {0x5,0x7,0x7,0x5,0x5}, // 13: N
-    {0x7,0x5,0x5,0x5,0x7}, // 14: O
-    {0x7,0x5,0x7,0x4,0x4}, // 15: P
-    {0x7,0x5,0x5,0x7,0x1}, // 16: Q
-    {0x7,0x5,0x7,0x6,0x5}, // 17: R
-    {0x7,0x4,0x7,0x1,0x7}, // 18: S
-    {0x7,0x2,0x2,0x2,0x2}, // 19: T
-    {0x5,0x5,0x5,0x5,0x7}, // 20: U
-    {0x5,0x5,0x5,0x5,0x2}, // 21: V
-    {0x5,0x5,0x5,0x7,0x5}, // 22: W
-    {0x5,0x5,0x2,0x5,0x5}, // 23: X
-    {0x5,0x5,0x2,0x2,0x2}, // 24: Y
-    {0x7,0x1,0x2,0x4,0x7}, // 25: Z
-    {0x0,0x0,0x0,0x0,0x0}, // 26: space
-    {0x4,0x2,0x1,0x2,0x4}, // 27: >
+    {0x7,0x5,0x7,0x5,0x5}, // A
+    {0x6,0x5,0x6,0x5,0x6}, // B
+    {0x7,0x4,0x4,0x4,0x7}, // C
+    {0x6,0x5,0x5,0x5,0x6}, // D
+    {0x7,0x4,0x7,0x4,0x7}, // E
+    {0x7,0x4,0x7,0x4,0x4}, // F
+    {0x7,0x4,0x5,0x5,0x7}, // G
+    {0x5,0x5,0x7,0x5,0x5}, // H
+    {0x7,0x2,0x2,0x2,0x7}, // I
+    {0x1,0x1,0x1,0x5,0x7}, // J
+    {0x5,0x5,0x6,0x5,0x5}, // K
+    {0x4,0x4,0x4,0x4,0x7}, // L
+    {0x5,0x7,0x5,0x5,0x5}, // M
+    {0x5,0x7,0x7,0x5,0x5}, // N
+    {0x7,0x5,0x5,0x5,0x7}, // O
+    {0x7,0x5,0x7,0x4,0x4}, // P
+    {0x7,0x5,0x5,0x7,0x1}, // Q
+    {0x7,0x5,0x7,0x6,0x5}, // R
+    {0x7,0x4,0x7,0x1,0x7}, // S
+    {0x7,0x2,0x2,0x2,0x2}, // T
+    {0x5,0x5,0x5,0x5,0x7}, // U
+    {0x5,0x5,0x5,0x5,0x2}, // V
+    {0x5,0x5,0x5,0x7,0x5}, // W
+    {0x5,0x5,0x2,0x5,0x5}, // X
+    {0x5,0x5,0x2,0x2,0x2}, // Y
+    {0x7,0x1,0x2,0x4,0x7}, // Z
+    {0x0,0x0,0x0,0x0,0x0}, // space
+    {0x4,0x2,0x1,0x2,0x4}, // >
 };
 
 static int char_to_idx(char c) {
@@ -131,12 +139,23 @@ static void draw_title_top(u16* fb, u16 outer, u16 gold) {
 
 static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
     fill_screen(sub_fb, bg_col);
-    if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
+
+    // Tall red center box if NUM_CARDS is 0
+    if (NUM_CARDS <= 0) {
+        draw_box(sub_fb, 90, 50, 76, 92, RGB15(31, 0, 0) | BIT(15));
+        return;
+    }
+    if (idx < 0 || idx >= NUM_CARDS) idx = 0;
 
     int w = CARDS[idx].w;
     int h = CARDS[idx].h;
     const u16* data = CARDS[idx].data;
-    if (w <= 0 || h <= 0 || !data) return;
+
+    // Tall green center box if card dimensions/pointer are bad
+    if (w <= 0 || w > 256 || h <= 0 || h > 192 || !data) {
+        draw_box(sub_fb, 90, 50, 76, 92, RGB15(0, 31, 0) | BIT(15));
+        return;
+    }
 
     int cardX = (256 - w) / 2;
     int cardY = (192 - h) / 2;
@@ -265,20 +284,39 @@ int main(void) {
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 sub_bg_col = RGB15(5, 8, 11)   | BIT(15);
+    u16 red        = RGB15(31, 0, 0)   | BIT(15);
+    u16 green      = RGB15(0, 31, 0)   | BIT(15);
+    u16 blue       = RGB15(0, 12, 31)  | BIT(15);
+    u16 yellow     = RGB15(31, 31, 0)  | BIT(15);
 
     int state = STATE_TITLE;
     int display_card = 0;
     int menu_idx = 0;
     int binder_idx = 0;
-    int blink_tick = 0;
-    int last_show = 1;
 
+    // 1. RED: sub_fb alive
+    fill_screen(sub_fb, sub_bg_col);
+    draw_box(sub_fb, 8, 8, 14, 14, red);
+
+    // 2. YELLOW: top screen finished
     draw_title_top(fb, outer, gold);
-    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+    draw_box(sub_fb, 26, 8, 14, 14, yellow);
+
+    // 3. GREEN: card draw finished (also redraws status boxes so they stay visible)
     draw_card_static(sub_fb, display_card, sub_bg_col);
+    draw_box(sub_fb, 8, 8, 14, 14, red);
+    draw_box(sub_fb, 26, 8, 14, 14, yellow);
+    draw_box(sub_fb, 44, 8, 14, 14, green);
+
+    // 4. BLUE: text draw finished
+    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+    draw_box(sub_fb, 62, 8, 14, 14, blue);
 
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
+
+    // 5. WHITE: inside main loop
+    draw_box(sub_fb, 80, 8, 14, 14, white);
 
     while (1) {
         wait_tick();
@@ -290,23 +328,6 @@ int main(void) {
                 state = STATE_MENU;
                 menu_idx = 0;
                 draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
-                continue;
-            }
-
-            blink_tick++;
-            if (blink_tick >= 40) blink_tick = 0;
-            int show = (blink_tick < 24);
-            if (show != last_show) {
-                last_show = show;
-                if (show) {
-                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-                } else {
-                    for (int y = 144; y < 162; y++) {
-                        for (int x = 68; x < 188; x++) {
-                            fb[y * 256 + x] = bg_data[y * 256 + x];
-                        }
-                    }
-                }
             }
         } else if (state == STATE_MENU) {
             if (down & (KEY_UP | KEY_DOWN)) {
@@ -314,11 +335,9 @@ int main(void) {
                 draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
             } else if (down & KEY_B) {
                 state = STATE_TITLE;
-                last_show = 1;
-                blink_tick = 0;
                 draw_title_top(fb, outer, gold);
-                draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
                 draw_card_static(sub_fb, display_card, sub_bg_col);
+                draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
             } else if (down & (KEY_A | KEY_START)) {
                 if (menu_idx == 0) {
                     state = STATE_BINDER;
@@ -326,11 +345,9 @@ int main(void) {
                     draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
                 } else {
                     state = STATE_TITLE;
-                    last_show = 1;
-                    blink_tick = 0;
                     draw_title_top(fb, outer, gold);
-                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
                     draw_card_static(sub_fb, display_card, sub_bg_col);
+                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
                 }
             }
         } else if (state == STATE_BINDER) {
