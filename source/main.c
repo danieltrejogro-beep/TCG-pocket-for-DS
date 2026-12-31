@@ -415,6 +415,94 @@ int main(void) {
 
     return 0;
 }
+ // Draw initial spinning card
+    draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
+
+    const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
+                           KEY_START | KEY_SELECT | KEY_L | KEY_R;
+
+    while (1) {
+        wait_tick();
+        scanKeys();
+        u32 down = keysDown();
+
+        if (state == STATE_TITLE) {
+            if (down & START_MASK) {
+                state = STATE_MENU;
+                menu_idx = 0;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+                continue;
+            }
+
+            spin_tick++;
+            if (spin_tick >= 4) {
+                spin_tick = 0;
+                spin_step = (spin_step + 1) & 31;
+                draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
+            }
+
+            blink_tick++;
+            if (blink_tick >= 40) blink_tick = 0;
+            int show = (blink_tick < 24);
+            if (show != last_show) {
+                last_show = show;
+                if (show) {
+                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                } else {
+                    for (int y = 144; y < 162; y++) {
+                        for (int x = 68; x < 188; x++) {
+                            fb[y * 256 + x] = bg_data[y * 256 + x];
+                        }
+                    }
+                }
+            }
+        } else if (state == STATE_MENU) {
+            if (down & (KEY_UP | KEY_DOWN)) {
+                menu_idx ^= 1;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+            } else if (down & KEY_B) {
+                state = STATE_TITLE;
+                last_show = 1;
+                blink_tick = 0;
+                draw_title_top(fb, outer, gold);
+                draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                fill_screen(sub_fb, sub_bg_col);
+                draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
+            } else if (down & (KEY_A | KEY_START)) {
+                if (menu_idx == 0) {
+                    state = STATE_BINDER;
+                    binder_idx = display_card;
+                    draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+                } else {
+                    state = STATE_TITLE;
+                    last_show = 1;
+                    blink_tick = 0;
+                    draw_title_top(fb, outer, gold);
+                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                    fill_screen(sub_fb, sub_bg_col);
+                    draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
+                }
+            }
+        } else if (state == STATE_BINDER) {
+            int max_cards = NUM_CARDS < 3 ? NUM_CARDS : 3;
+            if (max_cards > 1 && (down & KEY_RIGHT)) {
+                binder_idx = (binder_idx + 1) % max_cards;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (max_cards > 1 && (down & KEY_LEFT)) {
+                binder_idx = (binder_idx - 1 + max_cards) % max_cards;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (down & (KEY_A | KEY_START)) {
+                display_card = binder_idx;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (down & KEY_B) {
+                state = STATE_MENU;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+            }
+        }
+    }
+
+    return 0;
+}
 ;
 
     int state = STATE_TITLE;
