@@ -86,7 +86,7 @@ static void draw_text(u16* fb, const char* str, int x, int y, int scale, u16 col
 
 static void draw_text_centered(u16* fb, const char* str, int y, int scale, u16 color, u16 shadow) {
     int len = 0;
-    while (str[len] != '\0') len++;
+    while (str[len] != '\0' && len < 64) len++;
     int total_w = len * (4 * scale) - scale;
     int x = (256 - total_w) / 2;
     draw_text(fb, str, x + 1, y + 1, scale, shadow);
@@ -112,7 +112,6 @@ static void draw_border(u16* fb, u16 outer, u16 gold) {
     }
 }
 
-// Smooth cosine-like width table (0..100%) for horizontal spin
 static const int SPIN_WIDTHS[32] = {
     100, 98, 92, 83, 71, 56, 38, 20,
       6, 20, 38, 56, 71, 83, 92, 98,
@@ -120,7 +119,6 @@ static const int SPIN_WIDTHS[32] = {
       6, 20, 38, 56, 71, 83, 92, 98
 };
 
-// Gentle up/down bobbing offset in pixels
 static const int BOB_Y[32] = {
      0,  1,  2,  2,  3,  3,  2,  2,
      1,  0, -1, -2, -2, -3, -3, -2,
@@ -147,7 +145,6 @@ static void draw_title_top(u16* fb, u16 outer, u16 gold) {
 }
 
 static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col, u16 shadow_col) {
-    // Clear only the central region where the card + shadow live
     for (int y = 16; y < 180; y++) {
         for (int x = 56; x < 200; x++) {
             sub_fb[y * 256 + x] = bg_col;
@@ -172,7 +169,6 @@ static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col, 
     int cardX = (256 - draw_w) / 2;
     int cardY = (192 - h) / 2 + bob - 4;
 
-    // Shadow underneath (shrinks slightly as card floats higher)
     int shadow_w = (draw_w * (90 + bob * 4)) / 100;
     if (shadow_w < 4) shadow_w = 4;
     int shadow_x = (256 - shadow_w) / 2;
@@ -184,7 +180,6 @@ static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col, 
         }
     }
 
-    // Draw scaled card frame (front or back)
     for (int y = 0; y < h; y++) {
         int dst_y = cardY + y;
         if (dst_y < 0 || dst_y >= 192) continue;
@@ -240,7 +235,6 @@ static void draw_menu_screen(u16* fb, u16* sub_fb, int menu_idx, u16 bg_col, u16
 
 static void draw_binder_screen(u16* fb, u16* sub_fb, int selected, int display_card,
                                u16 bg_col, u16 outer, u16 gold, u16 white) {
-    // Top screen: larger preview of selected card
     fill_screen(fb, bg_col);
     draw_border(fb, outer, gold);
     draw_text_centered(fb, "BINDER PREVIEW", 12, 2, gold, outer);
@@ -253,7 +247,6 @@ static void draw_binder_screen(u16* fb, u16* sub_fb, int selected, int display_c
         draw_card_scaled(fb, selected, px, py, pw, ph);
     }
 
-    // Bottom screen: 3 cards side by side
     fill_screen(sub_fb, bg_col);
     draw_border(sub_fb, outer, gold);
     draw_text_centered(sub_fb, "A SET DISPLAY   B BACK", 166, 1, white, outer);
@@ -294,12 +287,12 @@ int main(void) {
     powerOn(POWER_ALL_2D);
     lcdMainOnTop();
 
-    // --- TOP SCREEN (Main Engine, VRAM_A) ---
+    // --- TOP SCREEN ---
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
     u16* fb = VRAM_A;
 
-    // --- BOTTOM SCREEN (Sub Engine, direct VRAM_C 16-bit bitmap) ---
+    // --- BOTTOM SCREEN ---
     videoSetModeSub(MODE_5_2D | DISPLAY_BG2_ACTIVE);
     vramSetBankC(VRAM_C_SUB_BG);
     REG_BG2CNT_SUB = BG_BMP16_256x256 | BG_BMP_BASE(0);
@@ -316,6 +309,113 @@ int main(void) {
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 sub_bg_col = RGB15(5, 8, 11)   | BIT(15);
     u16 shadow_col = RGB15(2, 4, 6)    | BIT(15);
+
+    int state = STATE_TITLE;
+    int display_card = 0;
+    int menu_idx = 0;
+    int binder_idx = 0;
+
+    int spin_step = 0;
+    int spin_tick = 0;
+    int blink_tick = 0;
+    int last_show = 1;
+
+    // Fill bottom screen first so we immediately see it's alive
+    fill_screen(sub_fb, sub_bg_col);
+
+    // Draw top screen
+    draw_title_top(fb, outer, gold);
+    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+
+    // Draw initial spinning card
+    draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
+
+    const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
+                           KEY_START | KEY_SELECT | KEY_L | KEY_R;
+
+    while (1) {
+        wait_tick();
+        scanKeys();
+        u32 down = keysDown();
+
+        if (state == STATE_TITLE) {
+            if (down & START_MASK) {
+                state = STATE_MENU;
+                menu_idx = 0;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+                continue;
+            }
+
+            spin_tick++;
+            if (spin_tick >= 4) {
+                spin_tick = 0;
+                spin_step = (spin_step + 1) & 31;
+                draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
+            }
+
+            blink_tick++;
+            if (blink_tick >= 40) blink_tick = 0;
+            int show = (blink_tick < 24);
+            if (show != last_show) {
+                last_show = show;
+                if (show) {
+                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                } else {
+                    for (int y = 144; y < 162; y++) {
+                        for (int x = 68; x < 188; x++) {
+                            fb[y * 256 + x] = bg_data[y * 256 + x];
+                        }
+                    }
+                }
+            }
+        } else if (state == STATE_MENU) {
+            if (down & (KEY_UP | KEY_DOWN)) {
+                menu_idx ^= 1;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+            } else if (down & KEY_B) {
+                state = STATE_TITLE;
+                last_show = 1;
+                blink_tick = 0;
+                draw_title_top(fb, outer, gold);
+                draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                fill_screen(sub_fb, sub_bg_col);
+                draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
+            } else if (down & (KEY_A | KEY_START)) {
+                if (menu_idx == 0) {
+                    state = STATE_BINDER;
+                    binder_idx = display_card;
+                    draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+                } else {
+                    state = STATE_TITLE;
+                    last_show = 1;
+                    blink_tick = 0;
+                    draw_title_top(fb, outer, gold);
+                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                    fill_screen(sub_fb, sub_bg_col);
+                    draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
+                }
+            }
+        } else if (state == STATE_BINDER) {
+            int max_cards = NUM_CARDS < 3 ? NUM_CARDS : 3;
+            if (max_cards > 1 && (down & KEY_RIGHT)) {
+                binder_idx = (binder_idx + 1) % max_cards;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (max_cards > 1 && (down & KEY_LEFT)) {
+                binder_idx = (binder_idx - 1 + max_cards) % max_cards;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (down & (KEY_A | KEY_START)) {
+                display_card = binder_idx;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (down & KEY_B) {
+                state = STATE_MENU;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+            }
+        }
+    }
+
+    return 0;
+}
+;
 
     int state = STATE_TITLE;
     int display_card = 0;
