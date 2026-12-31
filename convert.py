@@ -95,6 +95,25 @@ def write_bg():
     print(f"Wrote {out_path} ({img.size[0]}x{img.size[1]})")
 
 
+def write_sub_bg():
+    path = find_image(ASSETS_DIR, "sub_bg")
+    if not path:
+        print("No assets/sub_bg found — skipping sub_bg.h")
+        return
+
+    img = Image.open(path).convert("RGBA").resize(BG_SIZE, Image.NEAREST)
+    data = image_to_u16_list(img, allow_transparency=False)
+
+    out_path = os.path.join(OUT_DIR, "sub_bg.h")
+    with open(out_path, "w") as f:
+        f.write("#ifndef SUB_BG_HEADER_GUARD\n#define SUB_BG_HEADER_GUARD\n\n")
+        f.write("#include <nds.h>\n\n")
+        f.write(f"static const u16 sub_bg_data[{len(data)}] = {{\n")
+        f.write(format_array(data))
+        f.write("\n};\n\n#endif\n")
+    print(f"Wrote {out_path} ({img.size[0]}x{img.size[1]})")
+
+
 def write_logo():
     path = find_image(ASSETS_DIR, "logo")
     if not path:
@@ -195,6 +214,7 @@ def write_card_back():
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     write_bg()
+    write_sub_bg()
     write_logo()
     write_cards()
     write_card_back()
@@ -202,3 +222,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
