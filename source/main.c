@@ -20,6 +20,14 @@ static const unsigned char FONT[7][5] = {
     {0x0,0x0,0x0,0x0,0x0}, // space (6)
 };
 
+// Cosine-like scale table (0..256) for a smooth 3D Y-axis card spin
+static const int SPIN_LUT[32] = {
+    256, 254, 249, 240, 229, 214, 196, 176,
+    154, 130, 105,  79,  52,  26,   8,   2,
+      2,   8,  26,  52,  79, 105, 130, 154,
+    176, 196, 214, 229, 240, 249, 254, 256
+};
+
 static void draw_glyph(u16* fb, int idx, int x, int y, int scale, u16 color) {
     for (int row = 0; row < 5; row++) {
         for (int col = 0; col < 3; col++) {
@@ -47,22 +55,35 @@ static void draw_press_start(u16* fb, int y, u16 color, u16 shadow) {
     }
 }
 
-static void draw_active_card(u16* sub_fb, int idx, u16 bg_col) {
-    for (int i = 0; i < 256 * 192; i++) {
-        sub_fb[i] = bg_col;
-    }
-
+static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col) {
     if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
 
     CardInfo c = CARDS[idx];
-    int cardX = (256 - c.w) / 2;
-    int cardY = (192 - c.h) / 2;
+    int scale = SPIN_LUT[spin_step & 31];
+    int draw_w = (c.w * scale) >> 8;
+    if (draw_w < 2) draw_w = 2;
+
+    int start_x = (256 - draw_w) / 2;
+    int start_y = (192 - c.h) / 2;
+    int max_x_start = (256 - c.w) / 2;
+    int max_x_end   = max_x_start + c.w;
+
+    for (int y = start_y; y < start_y + c.h; y++) {
+        for (int x = max_x_start; x < start_x; x++) {
+            sub_fb[y * 256 + x] = bg_col;
+        }
+        for (int x = start_x + draw_w; x < max_x_end; x++) {
+            sub_fb[y * 256 + x] = bg_col;
+        }
+    }
 
     for (int y = 0; y < c.h; y++) {
-        for (int x = 0; x < c.w; x++) {
-            u16 color = c.data[y * c.w + x];
+        int dst_y = start_y + y;
+        for (int dx = 0; dx < draw_w; dx++) {
+            int src_x = (dx * c.w) / draw_w;
+            u16 color = c.data[y * c.w + src_x];
             if (color != 0) {
-                put_px(sub_fb, cardX + x, cardY + y, color);
+                sub_fb[dst_y * 256 + start_x + dx] = color;
             }
         }
     }
@@ -78,12 +99,10 @@ int main(void) {
     u16 gold  = RGB15(31, 25, 6)  | BIT(15);
     u16 white = RGB15(31, 31, 31) | BIT(15);
 
-    // 1. Background
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
     }
 
-    // 2. Gold & navy border
     for (int x = 0; x < 256; x++) {
         fb[0 * 256 + x]   = outer;
         fb[1 * 256 + x]   = outer;
@@ -101,7 +120,6 @@ int main(void) {
         fb[y * 256 + 252] = gold;
     }
 
-    // 3. Logo
     int startX = (256 - LOGO_W) / 2;
     int startY = 18;
     for (int y = 0; y < LOGO_H; y++) {
@@ -127,44 +145,94 @@ int main(void) {
     u16* sub_fb = BG_BMP_RAM_SUB(0);
     u16 sub_bg_col = RGB15(5, 8, 11) | BIT(15);
 
-    int active_card = 0;
-    draw_active_card(sub_fb, active_card, sub_bg_col);
+    for (int i = 0; i < 256 * 192; i++) {
+        sub_fb[i] = sub_bg_col;
+    }
 
-    // 4. Main loop: blink PRESS START + handle D-Pad card switching
+    int active_card = 0;
+    int spin_step = 0;
+    int spin_tick = 0;
+    draw_spinning_card(sub_fb, active_card, spin_step, sub_bg_col);
+
+    // State & test screen colors
+    int game_started = 0;
+    int color_idx = 0;
+    int color_tick = 0;
+    const u16 test_colors[6] = {
+        RGB15(31,  5,  5) | BIT(15), // Red
+        RGB15( 5, 31,  5) | BIT(15), // Green
+        RGB15( 5,  5, 31) | BIT(15), // Blue
+        RGB15(31, 31,  5) | BIT(15), // Yellow
+        RGB15(31,  5, 31) | BIT(15), // Magenta
+        RGB15( 5, 31, 31) | BIT(15)  // Cyan
+    };
+
+    // Any button EXCEPT the D-Pad
+    const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
+                           KEY_START | KEY_SELECT | KEY_L | KEY_R;
+
     int frame = 0;
     int last_show = -1;
 
     while (1) {
-        while (REG_VCOUNT >= 192);
-        while (REG_VCOUNT < 192);
-
+        swiWaitForVBlank();
         scanKeys();
         u32 down = keysDown();
 
-        if (NUM_CARDS > 1) {
-            if (down & KEY_RIGHT) {
-                active_card = (active_card + 1) % NUM_CARDS;
-                draw_active_card(sub_fb, active_card, sub_bg_col);
-            } else if (down & KEY_LEFT) {
-                active_card = (active_card - 1 + NUM_CARDS) % NUM_CARDS;
-                draw_active_card(sub_fb, active_card, sub_bg_col);
+        if (!game_started) {
+            if (down & START_MASK) {
+                game_started = 1;
+                color_idx = 0;
+                color_tick = 0;
+                continue;
             }
-        }
 
-        frame++;
-        if (frame >= 60) frame = 0;
+            if (NUM_CARDS > 1) {
+                if (down & KEY_RIGHT) {
+                    active_card = (active_card + 1) % NUM_CARDS;
+                } else if (down & KEY_LEFT) {
+                    active_card = (active_card - 1 + NUM_CARDS) % NUM_CARDS;
+                }
+            }
 
-        int show = (frame < 35);
-        if (show != last_show) {
-            last_show = show;
-            if (show) {
-                draw_press_start(fb, 146, white, outer);
-            } else {
-                for (int y = 144; y < 162; y++) {
-                    for (int x = 68; x < 188; x++) {
-                        fb[y * 256 + x] = bg_data[y * 256 + x];
+            spin_tick++;
+            if (spin_tick >= 4) {
+                spin_tick = 0;
+                spin_step = (spin_step + 1) & 31;
+                draw_spinning_card(sub_fb, active_card, spin_step, sub_bg_col);
+            }
+
+            frame++;
+            if (frame >= 60) frame = 0;
+
+            int show = (frame < 35);
+            if (show != last_show) {
+                last_show = show;
+                if (show) {
+                    draw_press_start(fb, 146, white, outer);
+                } else {
+                    for (int y = 144; y < 162; y++) {
+                        for (int x = 68; x < 188; x++) {
+                            fb[y * 256 + x] = bg_data[y * 256 + x];
+                        }
                     }
                 }
+            }
+        } else {
+            // Color-cycling test screen on both displays
+            if (color_tick == 0) {
+                u16 top_col = test_colors[color_idx % 6];
+                u16 bot_col = test_colors[(color_idx + 3) % 6];
+                for (int i = 0; i < 256 * 192; i++) {
+                    fb[i] = top_col;
+                    sub_fb[i] = bot_col;
+                }
+            }
+
+            color_tick++;
+            if (color_tick >= 30) { // changes color every half second
+                color_tick = 0;
+                color_idx = (color_idx + 1) % 6;
             }
         }
     }
