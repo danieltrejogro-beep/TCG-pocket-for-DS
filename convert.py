@@ -87,7 +87,7 @@ def write_bg():
 
     out_path = os.path.join(OUT_DIR, "bg.h")
     with open(out_path, "w") as f:
-        f.write("#ifndef BG_H\n#define BG_H\n\n")
+        f.write("#ifndef BG_HEADER_GUARD\n#define BG_HEADER_GUARD\n\n")
         f.write("#include <nds.h>\n\n")
         f.write(f"static const u16 bg_data[{len(data)}] = {{\n")
         f.write(format_array(data))
@@ -111,7 +111,7 @@ def write_logo():
 
     out_path = os.path.join(OUT_DIR, "logo.h")
     with open(out_path, "w") as f:
-        f.write("#ifndef LOGO_H\n#define LOGO_H\n\n")
+        f.write("#ifndef LOGO_HEADER_GUARD\n#define LOGO_HEADER_GUARD\n\n")
         f.write("#include <nds.h>\n\n")
         f.write(f"#define LOGO_W {w}\n")
         f.write(f"#define LOGO_H {h}\n\n")
@@ -141,7 +141,7 @@ def write_cards():
 
     out_path = os.path.join(OUT_DIR, "cards.h")
     with open(out_path, "w") as f:
-        f.write("#ifndef CARDS_H\n#define CARDS_H\n\n")
+        f.write("#ifndef CARDS_HEADER_GUARD\n#define CARDS_HEADER_GUARD\n\n")
         f.write("#include <nds.h>\n\n")
         f.write("typedef struct {\n")
         f.write("    int w;\n")
@@ -182,7 +182,7 @@ def write_card_back():
 
     out_path = os.path.join(OUT_DIR, "card_back.h")
     with open(out_path, "w") as f:
-        f.write("#ifndef CARD_BACK_H\n#define CARD_BACK_H\n\n")
+        f.write("#ifndef CARD_BACK_HEADER_GUARD\n#define CARD_BACK_HEADER_GUARD\n\n")
         f.write("#include <nds.h>\n\n")
         f.write(f"#define CARD_BACK_W {nw}\n")
         f.write(f"#define CARD_BACK_H {nh}\n\n")
