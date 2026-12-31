@@ -156,7 +156,10 @@ int main(void) {
     fillRect(fb, 40, 94, 176, 18, colBlack);
 
     while (1) {
-        swiWaitForVBlank();
+        // Wait for VBlank directly using hardware scanline register (cannot hang!)
+        while (REG_VCOUNT >= 192);
+        while (REG_VCOUNT < 192);
+
         scanKeys();
         frameCount++;
         int down = keysDown();
