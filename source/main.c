@@ -1,6 +1,7 @@
 #include <nds.h>
 #include "bg.h"
 #include "logo.h"
+#include "cards.h"
 
 static inline void put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
@@ -46,19 +47,39 @@ static void draw_press_start(u16* fb, int y, u16 color, u16 shadow) {
     }
 }
 
+static void draw_active_card(u16* sub_fb, int idx, u16 bg_col) {
+    // Clear bottom screen
+    for (int i = 0; i < 256 * 192; i++) {
+        sub_fb[i] = bg_col;
+    }
+
+    if (NUM_CARDS == 0) return;
+
+    CardInfo c = CARDS[idx];
+    int cardX = (256 - c.w) / 2;
+    int cardY = (192 - c.h) / 2;
+
+    for (int y = 0; y < c.h; y++) {
+        for (int x = 0; x < c.w; x++) {
+            u16 color = c.data[y * c.w + x];
+            if (color != 0) {
+                put_px(sub_fb, cardX + x, cardY + y, color);
+            }
+        }
+    }
+}
+
 int main(void) {
+    // --- TOP SCREEN (Main Engine, VRAM_A) ---
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
-
-    videoSetModeSub(MODE_0_2D);
-    BG_PALETTE_SUB[0] = RGB15(5, 8, 11);
 
     u16* fb = VRAM_A;
     u16 outer = RGB15(3, 8, 18)   | BIT(15);
     u16 gold  = RGB15(31, 25, 6)  | BIT(15);
     u16 white = RGB15(31, 31, 31) | BIT(15);
 
-    // 1. Background from assets/bg.png
+    // 1. Background from assets/bg.jpg
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
     }
@@ -93,13 +114,37 @@ int main(void) {
         }
     }
 
-    // 4. Blinking PRESS START (loops forever, cleanly restores bg_data)
+    // --- BOTTOM SCREEN (Sub Engine, VRAM_C 16-bit bitmap) ---
+    videoSetModeSub(MODE_5_2D);
+    vramSetBankC(VRAM_C_SUB_BG);
+    int bg_sub = bgInitSub(2, BgType_Bmp16, BgSize_B16_256x256, 0, 0);
+    u16* sub_fb = bgGetGfxPtr(bg_sub);
+
+    u16 sub_bg_col = RGB15(5, 8, 11) | BIT(15);
+
+    int active_card = 0; // Starts on 0001_bulbasaur
+    draw_active_card(sub_fb, active_card, sub_bg_col);
+
+    // 4. Main loop: blink PRESS START + handle D-Pad card switching
     int frame = 0;
     int last_show = -1;
 
     while (1) {
         while (REG_VCOUNT >= 192);
         while (REG_VCOUNT < 192);
+
+        scanKeys();
+        u32 down = keysDown();
+
+        if (NUM_CARDS > 1) {
+            if (down & KEY_RIGHT) {
+                active_card = (active_card + 1) % NUM_CARDS;
+                draw_active_card(sub_fb, active_card, sub_bg_col);
+            } else if (down & KEY_LEFT) {
+                active_card = (active_card - 1 + NUM_CARDS) % NUM_CARDS;
+                draw_active_card(sub_fb, active_card, sub_bg_col);
+            }
+        }
 
         frame++;
         if (frame >= 60) frame = 0;
