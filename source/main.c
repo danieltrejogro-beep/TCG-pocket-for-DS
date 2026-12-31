@@ -15,6 +15,16 @@ static void fill_screen(u16* buf, u16 color) {
     }
 }
 
+static void fill_rect(u16* buf, int x, int y, int w, int h, u16 color) {
+    for (int py = y; py < y + h; py++) {
+        if (py < 0 || py >= 192) continue;
+        for (int px = x; px < x + w; px++) {
+            if (px < 0 || px >= 256) continue;
+            buf[py * 256 + px] = color;
+        }
+    }
+}
+
 static const unsigned char FONT[27][5] = {
     {0x7,0x5,0x7,0x5,0x5}, // A
     {0x6,0x5,0x6,0x5,0x6}, // B
@@ -97,6 +107,51 @@ static void draw_border(u16* fb, u16 outer, u16 gold) {
     }
 }
 
+// Smooth bob offsets (pixels up/down)
+static const int BOB_OFFSETS[16] = {
+    -4, -4, -3, -2, -1, 0, 1, 2,
+     3,  3,  2,  1,  0, -1, -2, -3
+};
+
+static void draw_shadow_oval(u16* sub_fb, int cx, int cy, int rx, int ry, u16 color) {
+    for (int dy = -ry; dy <= ry; dy++) {
+        for (int dx = -rx; dx <= rx; dx++) {
+            if ((dx * dx) * (ry * ry) + (dy * dy) * (rx * rx) <= (rx * rx) * (ry * ry)) {
+                put_px(sub_fb, cx + dx, cy + dy, color);
+            }
+        }
+    }
+}
+
+static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 bg_col, u16 shadow_col) {
+    if (NUM_CARDS <= 0 || !CARDS[idx].data) return;
+
+    int w = CARDS[idx].w;
+    int h = CARDS[idx].h;
+    int cardX = (256 - w) / 2;
+    int baseY = (192 - h) / 2 - 4;
+    int cardY = baseY + offset_y;
+
+    // Clear only the area around the card + shadow
+    fill_rect(sub_fb, cardX - 8, baseY - 8, w + 16, h + 28, bg_col);
+
+    // Shadow slightly narrows when the card floats higher
+    int shadow_rx = (w / 2) - 4 + (offset_y / 2);
+    int shadow_ry = 4;
+    int shadow_cy = baseY + h + 10;
+    draw_shadow_oval(sub_fb, 128, shadow_cy, shadow_rx, shadow_ry, shadow_col);
+
+    // Draw the card
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            u16 color = CARDS[idx].data[y * w + x];
+            if (color != 0) {
+                put_px(sub_fb, cardX + x, cardY + y, color);
+            }
+        }
+    }
+}
+
 int main(void) {
     irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
@@ -123,6 +178,7 @@ int main(void) {
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 sub_bg_col = RGB15(5, 8, 11)   | BIT(15);
+    u16 shadow_col = RGB15(2, 4, 6)    | BIT(15);
 
     // 1. Sky background + border
     for (int i = 0; i < 256 * 192; i++) {
@@ -148,32 +204,28 @@ int main(void) {
     // 3. Initial text
     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
 
-    // 4. Solid navy bottom screen
+    // 4. Solid navy bottom screen + initial Bulbasaur card with shadow
     fill_screen(sub_fb, sub_bg_col);
-
-    // 5. Single static card (Bulbasaur)
-    if (NUM_CARDS > 0 && CARDS[0].data) {
-        int w = CARDS[0].w;
-        int h = CARDS[0].h;
-        int cardX = (256 - w) / 2;
-        int cardY = (192 - h) / 2;
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                u16 color = CARDS[0].data[y * w + x];
-                if (color != 0) {
-                    put_px(sub_fb, cardX + x, cardY + y, color);
-                }
-            }
-        }
-    }
+    draw_card_bob(sub_fb, 0, BOB_OFFSETS[0], sub_bg_col, shadow_col);
 
     int blink_tick = 0;
     int last_show = 1;
+    int bob_tick = 0;
+    int bob_idx = 0;
 
     while (pmMainLoop()) {
         swiWaitForVBlank();
         scanKeys();
 
+        // Gentle card bob every 4 frames
+        bob_tick++;
+        if (bob_tick >= 4) {
+            bob_tick = 0;
+            bob_idx = (bob_idx + 1) & 15;
+            draw_card_bob(sub_fb, 0, BOB_OFFSETS[bob_idx], sub_bg_col, shadow_col);
+        }
+
+        // Blinking PRESS START
         blink_tick++;
         if (blink_tick >= 40) blink_tick = 0;
         int show = (blink_tick < 24);
