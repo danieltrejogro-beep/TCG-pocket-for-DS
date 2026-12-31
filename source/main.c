@@ -240,7 +240,6 @@ enum {
 };
 
 int main(void) {
-    irqInit();
     irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
     lcdMainOnTop();
