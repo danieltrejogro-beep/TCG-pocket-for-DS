@@ -28,6 +28,10 @@ def export_header(img_path, out_path, name, max_w, max_h):
 os.makedirs("source", exist_ok=True)
 if os.path.exists("assets/logo.png"):
     export_header("assets/logo.png", "source/logo.h", "logo", 220, 100)
+# Convert the background
 if os.path.exists("assets/bg.png"):
     export_header("assets/bg.png", "source/bg.h", "bg", 256, 192)
+elif os.path.exists("assets/bg.jpg"):
+    export_header("assets/bg.jpg", "source/bg.h", "bg", 256, 192)
+
     
