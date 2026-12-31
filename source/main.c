@@ -83,15 +83,11 @@ void drawText(u16* fb, const char* str, int x, int y, int scale, u16 color) {
     }
 }
 
-// Draw the sunburst background ray pattern directly
-void drawSunburst(u16* fb, u16 c1, u16 c2) {
+// Fast, zero-division diagonal sunburst-style backdrop
+void drawBackdrop(u16* fb, u16 c1, u16 c2) {
     for (int y = 0; y < 192; y++) {
         for (int x = 0; x < 256; x++) {
-            int dx = x - 128;
-            int dy = y - 96;
-            // Simple angular pattern for ray effect
-            int angle = (dx * dx + dy * dy > 0) ? (dx * 32 / (abs(dx) + abs(dy))) : 0;
-            if ((angle / 4) % 2 == 0) {
+            if (((x + y) >> 4) & 1) {
                 fb[y * 256 + x] = c1;
             } else {
                 fb[y * 256 + x] = c2;
@@ -100,7 +96,7 @@ void drawSunburst(u16* fb, u16 c1, u16 c2) {
     }
 }
 
-// Simple pixel-art Bulbasaur sprite draw
+// Simple pixel-art Bulbasaur preview card
 void drawBulbasaurCard(u16* fb, int x, int y) {
     u16 borderGold = RGB15(28, 22, 5) | BIT(15);
     u16 cardGreen  = RGB15(12, 22, 10) | BIT(15);
@@ -108,17 +104,12 @@ void drawBulbasaurCard(u16* fb, int x, int y) {
     u16 bulbDark   = RGB15(2, 8, 4) | BIT(15);
     u16 bulbGreen  = RGB15(6, 22, 12) | BIT(15);
 
-    // Card boundary
-    fillRect(fb, x, y, 96, 128, borderGold);
-    fillRect(fb, x + 4, y + 4, 88, 120, cardGreen);
-
-    // Art frame
-    fillRect(fb, x + 10, y + 14, 76, 52, frameWhite);
-    
-    // Pixel Bulbasaur block
-    fillRect(fb, x + 34, y + 34, 28, 22, bulbGreen);
-    fillRect(fb, x + 42, y + 26, 12, 12, bulbDark); // bulb
-    fillRect(fb, x + 52, y + 38, 4, 4, RGB15(31, 0, 0) | BIT(15)); // eye
+    fillRect(fb, x, y, 76, 80, borderGold);
+    fillRect(fb, x + 3, y + 3, 70, 74, cardGreen);
+    fillRect(fb, x + 8, y + 10, 60, 42, frameWhite);
+    fillRect(fb, x + 24, y + 26, 24, 18, bulbGreen);
+    fillRect(fb, x + 30, y + 18, 12, 10, bulbDark);
+    fillRect(fb, x + 42, y + 30, 4, 4, RGB15(31, 0, 0) | BIT(15));
 }
 
 void clearScreen(u16* fb, u16 color) {
@@ -127,26 +118,36 @@ void clearScreen(u16* fb, u16 color) {
     }
 }
 
+void drawTitleScreen(u16* fb, u16 colSky, u16 colSkyLight, u16 colDarkBlue, u16 colNavy, u16 colGold, u16 colWhite) {
+    drawBackdrop(fb, colSky, colSkyLight);
+    fillRect(fb, 12, 20, 232, 54, colDarkBlue);
+    fillRect(fb, 14, 22, 228, 50, colNavy);
+
+    drawText(fb, "POKEMON", 54, 28, 3, colGold);
+    drawText(fb, "TRADING CARD GAME", 28, 56, 1, colWhite);
+    drawText(fb, "POCKET FOR DS", 46, 84, 2, colGold);
+}
+
 int main(void) {
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
-
     videoSetModeSub(MODE_0_2D);
 
     u16* fb = VRAM_A;
 
-    u16 colSky       = RGB15(12, 22, 31) | BIT(15);
-    u16 colDarkBlue  = RGB15(2, 6, 20) | BIT(15);
-    u16 colNavy      = RGB15(1, 4, 12) | BIT(15);
-    u16 colGold      = RGB15(31, 24, 4) | BIT(15);
-    u16 colWhite     = RGB15(31, 31, 31) | BIT(15);
-    u16 colGreen     = RGB15(4, 28, 10) | BIT(15);
-    u16 colBlack     = RGB15(1, 2, 4) | BIT(15);
+    u16 colSky      = RGB15(10, 20, 31) | BIT(15);
+    u16 colSkyLight = RGB15(18, 25, 31) | BIT(15);
+    u16 colDarkBlue = RGB15(2, 6, 20) | BIT(15);
+    u16 colNavy     = RGB15(1, 4, 12) | BIT(15);
+    u16 colGold     = RGB15(31, 24, 4) | BIT(15);
+    u16 colWhite    = RGB15(31, 31, 31) | BIT(15);
+    u16 colGreen    = RGB15(4, 28, 10) | BIT(15);
+    u16 colBlack    = RGB15(1, 2, 4) | BIT(15);
 
     int state = 0; // 0 = LOADING, 1 = TITLE, 2 = HUB
     int frameCount = 0;
 
-    // Loading screen setup
+    // Loading screen
     clearScreen(fb, colNavy);
     BG_PALETTE_SUB[0] = RGB15(1, 3, 10);
 
@@ -168,18 +169,7 @@ int main(void) {
             if (frameCount >= 135) {
                 state = 1;
                 frameCount = 0;
-
-                // Title Screen
-                drawSunburst(fb, colSky, RGB15(20, 26, 31) | BIT(15));
-                
-                // Border frame for logo text
-                fillRect(fb, 12, 20, 232, 54, colDarkBlue);
-                fillRect(fb, 14, 22, 228, 50, colNavy);
-
-                drawText(fb, "POKEMON", 54, 28, 3, colGold);
-                drawText(fb, "TRADING CARD GAME", 28, 56, 1, colWhite);
-                drawText(fb, "POCKET FOR DS", 46, 84, 2, colGold);
-
+                drawTitleScreen(fb, colSky, colSkyLight, colDarkBlue, colNavy, colGold, colWhite);
                 BG_PALETTE_SUB[0] = RGB15(2, 6, 16);
             }
         }
@@ -187,18 +177,16 @@ int main(void) {
             if ((frameCount / 30) % 2 == 0) {
                 drawText(fb, "PRESS START", 60, 134, 2, colWhite);
             } else {
-                fillRect(fb, 55, 132, 150, 16, colSky);
+                fillRect(fb, 55, 132, 150, 18, colSky);
             }
 
             if ((down & KEY_START) || (down & KEY_A) || (down & KEY_TOUCH)) {
                 state = 2;
                 clearScreen(fb, colDarkBlue);
-                drawText(fb, "MAIN HUB", 72, 24, 2, colGold);
-                drawText(fb, "CASH 15", 80, 60, 2, colGreen);
-                drawText(fb, "CARD PACKS", 68, 110, 2, colWhite);
-                
-                // Draw Bulbasaur preview card
-                drawBulbasaurCard(fb, 80, 140);
+                drawText(fb, "MAIN HUB", 72, 16, 2, colGold);
+                drawText(fb, "CASH 15", 80, 48, 2, colGreen);
+                drawText(fb, "CARD PACKS", 68, 78, 2, colWhite);
+                drawBulbasaurCard(fb, 90, 104);
                 BG_PALETTE_SUB[0] = RGB15(2, 16, 8);
             }
         }
@@ -206,12 +194,7 @@ int main(void) {
             if (down & KEY_SELECT) {
                 state = 1;
                 frameCount = 0;
-                drawSunburst(fb, colSky, RGB15(20, 26, 31) | BIT(15));
-                fillRect(fb, 12, 20, 232, 54, colDarkBlue);
-                fillRect(fb, 14, 22, 228, 50, colNavy);
-                drawText(fb, "POKEMON", 54, 28, 3, colGold);
-                drawText(fb, "TRADING CARD GAME", 28, 56, 1, colWhite);
-                drawText(fb, "POCKET FOR DS", 46, 84, 2, colGold);
+                drawTitleScreen(fb, colSky, colSkyLight, colDarkBlue, colNavy, colGold, colWhite);
             }
         }
     }
