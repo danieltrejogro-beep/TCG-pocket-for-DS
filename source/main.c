@@ -2,18 +2,23 @@
 #include <stdio.h>
 
 int main(void) {
-    // Top screen = bright blue
+    // 1. Both screens bright colors FIRST (proven working!)
     videoSetMode(MODE_0_2D);
-    BG_PALETTE[0] = RGB15(2, 8, 22);
+    videoSetModeSub(MODE_0_2D);
+    BG_PALETTE[0] = RGB15(2, 8, 22);       // Top = Blue
+    BG_PALETTE_SUB[0] = RGB15(2, 20, 8);   // Bottom = Green
 
-    // Bottom screen = official console
+    // 2. Now try consoleDemoInit()
     consoleDemoInit();
-    BG_PALETTE_SUB[0] = RGB15(2, 12, 6); // dark green background
 
-    // IMPORTANT: '\n' flushes text to the DS screen!
-    iprintf("\x1b[4;4HHELLO FROM DS!\n");
-    iprintf("\x1b[7;4HIf you see this,\n");
-    iprintf("\x1b[8;4Htext works!\n");
+    // 3. Re-apply green AFTER consoleDemoInit()
+    // If it stays black, consoleDemoInit() is the exact culprit!
+    BG_PALETTE_SUB[0] = RGB15(2, 20, 8);
+
+    // 4. Turn top screen RED if we make it past consoleDemoInit()
+    BG_PALETTE[0] = RGB15(28, 4, 4);
+
+    iprintf("\n   HELLO FROM DS!\n");
 
     while (1) {
         swiWaitForVBlank();
