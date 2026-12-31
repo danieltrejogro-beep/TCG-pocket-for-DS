@@ -15,14 +15,6 @@ static void fill_screen(u16* buf, u16 color) {
     }
 }
 
-static void draw_box(u16* fb, int x, int y, int w, int h, u16 color) {
-    for (int dy = 0; dy < h; dy++) {
-        for (int dx = 0; dx < w; dx++) {
-            put_px(fb, x + dx, y + dy, color);
-        }
-    }
-}
-
 static void draw_rect_outline(u16* fb, int x, int y, int w, int h, u16 color) {
     for (int i = 0; i < w; i++) {
         put_px(fb, x + i, y, color);
@@ -34,7 +26,6 @@ static void draw_rect_outline(u16* fb, int x, int y, int w, int h, u16 color) {
     }
 }
 
-// 3x5 pixel font for uppercase letters + space + >
 static const unsigned char FONT[28][5] = {
     {0x7,0x5,0x7,0x5,0x5}, // A
     {0x6,0x5,0x6,0x5,0x6}, // B
@@ -142,23 +133,13 @@ static void draw_title_top(u16* fb, u16 outer, u16 gold) {
 
 static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
     fill_screen(sub_fb, bg_col);
-
-    // Tall red center box if NUM_CARDS is 0
-    if (NUM_CARDS <= 0) {
-        draw_box(sub_fb, 90, 50, 76, 92, RGB15(31, 0, 0) | BIT(15));
-        return;
-    }
+    if (NUM_CARDS <= 0) return;
     if (idx < 0 || idx >= NUM_CARDS) idx = 0;
 
     int w = CARDS[idx].w;
     int h = CARDS[idx].h;
     const u16* data = CARDS[idx].data;
-
-    // Tall green center box if card dimensions/pointer are bad
-    if (w <= 0 || w > 256 || h <= 0 || h > 192 || !data) {
-        draw_box(sub_fb, 90, 50, 76, 92, RGB15(0, 31, 0) | BIT(15));
-        return;
-    }
+    if (w <= 0 || w > 256 || h <= 0 || h > 192 || !data) return;
 
     int cardX = (256 - w) / 2;
     int cardY = (192 - h) / 2;
@@ -252,10 +233,6 @@ static void draw_binder_screen(u16* fb, u16* sub_fb, int selected, int display_c
     }
 }
 
-static void wait_tick(void) {
-    for (volatile int i = 0; i < 4000; i++) {}
-}
-
 enum {
     STATE_TITLE  = 0,
     STATE_MENU   = 1,
@@ -263,15 +240,24 @@ enum {
 };
 
 int main(void) {
+    irqInit();
+    irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
     lcdMainOnTop();
 
-    // --- TOP SCREEN ---
-    videoSetMode(MODE_FB0);
-    vramSetBankA(VRAM_A_LCD);
-    u16* fb = VRAM_A;
+    // --- TOP SCREEN (Main 2D Bitmap) ---
+    videoSetMode(MODE_5_2D | DISPLAY_BG2_ACTIVE);
+    vramSetBankA(VRAM_A_MAIN_BG);
+    REG_BG2CNT = BG_BMP16_256x256 | BG_BMP_BASE(0);
+    REG_BG2PA = 1 << 8;
+    REG_BG2PB = 0;
+    REG_BG2PC = 0;
+    REG_BG2PD = 1 << 8;
+    REG_BG2X = 0;
+    REG_BG2Y = 0;
+    u16* fb = BG_BMP_RAM(0);
 
-    // --- BOTTOM SCREEN ---
+    // --- BOTTOM SCREEN (Sub 2D Bitmap) ---
     videoSetModeSub(MODE_5_2D | DISPLAY_BG2_ACTIVE);
     vramSetBankC(VRAM_C_SUB_BG);
     REG_BG2CNT_SUB = BG_BMP16_256x256 | BG_BMP_BASE(0);
@@ -287,43 +273,21 @@ int main(void) {
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 sub_bg_col = RGB15(5, 8, 11)   | BIT(15);
-    u16 red        = RGB15(31, 0, 0)   | BIT(15);
-    u16 green      = RGB15(0, 31, 0)   | BIT(15);
-    u16 blue       = RGB15(0, 12, 31)  | BIT(15);
-    u16 yellow     = RGB15(31, 31, 0)  | BIT(15);
 
     int state = STATE_TITLE;
     int display_card = 0;
     int menu_idx = 0;
     int binder_idx = 0;
 
-    // 1. RED: sub_fb alive
-    fill_screen(sub_fb, sub_bg_col);
-    draw_box(sub_fb, 8, 8, 14, 14, red);
-
-    // 2. YELLOW: top screen finished
-    // draw_title_top(fb, outer, gold);
-    draw_box(sub_fb, 26, 8, 14, 14, yellow);
-
-
-    // 3. GREEN: card draw finished (also redraws status boxes so they stay visible)
-    draw_card_static(sub_fb, display_card, sub_bg_col);
-    draw_box(sub_fb, 8, 8, 14, 14, red);
-    draw_box(sub_fb, 26, 8, 14, 14, yellow);
-    draw_box(sub_fb, 44, 8, 14, 14, green);
-
-    // 4. BLUE: text draw finished
+    draw_title_top(fb, outer, gold);
     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
-    draw_box(sub_fb, 62, 8, 14, 14, blue);
+    draw_card_static(sub_fb, display_card, sub_bg_col);
 
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
 
-    // 5. WHITE: inside main loop
-    draw_box(sub_fb, 80, 8, 14, 14, white);
-
     while (1) {
-        wait_tick();
+        swiWaitForVBlank();
         scanKeys();
         u32 down = keysDown();
 
@@ -340,8 +304,8 @@ int main(void) {
             } else if (down & KEY_B) {
                 state = STATE_TITLE;
                 draw_title_top(fb, outer, gold);
-                draw_card_static(sub_fb, display_card, sub_bg_col);
                 draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                draw_card_static(sub_fb, display_card, sub_bg_col);
             } else if (down & (KEY_A | KEY_START)) {
                 if (menu_idx == 0) {
                     state = STATE_BINDER;
@@ -350,8 +314,8 @@ int main(void) {
                 } else {
                     state = STATE_TITLE;
                     draw_title_top(fb, outer, gold);
-                    draw_card_static(sub_fb, display_card, sub_bg_col);
                     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                    draw_card_static(sub_fb, display_card, sub_bg_col);
                 }
             }
         } else if (state == STATE_BINDER) {
