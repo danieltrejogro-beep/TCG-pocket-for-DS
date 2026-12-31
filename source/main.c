@@ -2,7 +2,6 @@
 #include "bg.h"
 #include "logo.h"
 #include "cards.h"
-#include "card_back.h"
 
 static inline void put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
@@ -112,20 +111,6 @@ static void draw_border(u16* fb, u16 outer, u16 gold) {
     }
 }
 
-static const int SPIN_WIDTHS[32] = {
-    100, 98, 92, 83, 71, 56, 38, 20,
-      6, 20, 38, 56, 71, 83, 92, 98,
-    100, 98, 92, 83, 71, 56, 38, 20,
-      6, 20, 38, 56, 71, 83, 92, 98
-};
-
-static const int BOB_Y[32] = {
-     0,  1,  2,  2,  3,  3,  2,  2,
-     1,  0, -1, -2, -2, -3, -3, -2,
-    -2, -1,  0,  1,  2,  2,  3,  3,
-     2,  2,  1,  0, -1, -2, -2, -3
-};
-
 static void draw_title_top(u16* fb, u16 outer, u16 gold) {
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
@@ -144,50 +129,22 @@ static void draw_title_top(u16* fb, u16 outer, u16 gold) {
     }
 }
 
-static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col, u16 shadow_col) {
-    for (int y = 16; y < 180; y++) {
-        for (int x = 56; x < 200; x++) {
-            sub_fb[y * 256 + x] = bg_col;
-        }
-    }
-
+static void draw_card_static(u16* sub_fb, int idx, u16 bg_col) {
+    fill_screen(sub_fb, bg_col);
     if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
 
-    int step = spin_step & 31;
-    int show_back = (step >= 9 && step <= 23);
+    int w = CARDS[idx].w;
+    int h = CARDS[idx].h;
+    const u16* data = CARDS[idx].data;
+    if (w <= 0 || h <= 0 || !data) return;
 
-    int w = show_back ? CARD_BACK_W : CARDS[idx].w;
-    int h = show_back ? CARD_BACK_H : CARDS[idx].h;
-    const u16* data = show_back ? card_back_data : CARDS[idx].data;
-    if (w <= 0 || w > 256 || h <= 0 || h > 192 || !data) return;
-
-    int pct = SPIN_WIDTHS[step];
-    int draw_w = (w * pct) / 100;
-    if (draw_w < 2) draw_w = 2;
-
-    int bob = BOB_Y[step];
-    int cardX = (256 - draw_w) / 2;
-    int cardY = (192 - h) / 2 + bob - 4;
-
-    int shadow_w = (draw_w * (90 + bob * 4)) / 100;
-    if (shadow_w < 4) shadow_w = 4;
-    int shadow_x = (256 - shadow_w) / 2;
-    int shadow_y = (192 + h) / 2 + 4;
-    for (int sy = 0; sy < 4; sy++) {
-        int inset = (sy == 0 || sy == 3) ? 4 : 0;
-        for (int sx = inset; sx < shadow_w - inset; sx++) {
-            put_px(sub_fb, shadow_x + sx, shadow_y + sy, shadow_col);
-        }
-    }
-
+    int cardX = (256 - w) / 2;
+    int cardY = (192 - h) / 2;
     for (int y = 0; y < h; y++) {
-        int dst_y = cardY + y;
-        if (dst_y < 0 || dst_y >= 192) continue;
-        for (int x = 0; x < draw_w; x++) {
-            int src_x = (x * w) / draw_w;
-            u16 color = data[y * w + src_x];
+        for (int x = 0; x < w; x++) {
+            u16 color = data[y * w + x];
             if (color != 0) {
-                put_px(sub_fb, cardX + x, dst_y, color);
+                put_px(sub_fb, cardX + x, cardY + y, color);
             }
         }
     }
@@ -308,24 +265,95 @@ int main(void) {
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 sub_bg_col = RGB15(5, 8, 11)   | BIT(15);
-    u16 shadow_col = RGB15(2, 4, 6)    | BIT(15);
 
     int state = STATE_TITLE;
     int display_card = 0;
     int menu_idx = 0;
     int binder_idx = 0;
-
-    int spin_step = 0;
-    int spin_tick = 0;
     int blink_tick = 0;
     int last_show = 1;
 
-    fill_screen(sub_fb, sub_bg_col);
     draw_title_top(fb, outer, gold);
-    draw_spinning_card(sub_fb, display_card, spin_step, sub_bg_col, shadow_col);
     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+    draw_card_static(sub_fb, display_card, sub_bg_col);
 
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
+                           KEY_START | KEY_SELECT | KEY_L | KEY_R;
+
+    while (1) {
+        wait_tick();
+        scanKeys();
+        u32 down = keysDown();
+
+        if (state == STATE_TITLE) {
+            if (down & START_MASK) {
+                state = STATE_MENU;
+                menu_idx = 0;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+                continue;
+            }
+
+            blink_tick++;
+            if (blink_tick >= 40) blink_tick = 0;
+            int show = (blink_tick < 24);
+            if (show != last_show) {
+                last_show = show;
+                if (show) {
+                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                } else {
+                    for (int y = 144; y < 162; y++) {
+                        for (int x = 68; x < 188; x++) {
+                            fb[y * 256 + x] = bg_data[y * 256 + x];
+                        }
+                    }
+                }
+            }
+        } else if (state == STATE_MENU) {
+            if (down & (KEY_UP | KEY_DOWN)) {
+                menu_idx ^= 1;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+            } else if (down & KEY_B) {
+                state = STATE_TITLE;
+                last_show = 1;
+                blink_tick = 0;
+                draw_title_top(fb, outer, gold);
+                draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                draw_card_static(sub_fb, display_card, sub_bg_col);
+            } else if (down & (KEY_A | KEY_START)) {
+                if (menu_idx == 0) {
+                    state = STATE_BINDER;
+                    binder_idx = display_card;
+                    draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+                } else {
+                    state = STATE_TITLE;
+                    last_show = 1;
+                    blink_tick = 0;
+                    draw_title_top(fb, outer, gold);
+                    draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
+                    draw_card_static(sub_fb, display_card, sub_bg_col);
+                }
+            }
+        } else if (state == STATE_BINDER) {
+            int max_cards = NUM_CARDS < 3 ? NUM_CARDS : 3;
+            if (max_cards > 1 && (down & KEY_RIGHT)) {
+                binder_idx = (binder_idx + 1) % max_cards;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (max_cards > 1 && (down & KEY_LEFT)) {
+                binder_idx = (binder_idx - 1 + max_cards) % max_cards;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (down & (KEY_A | KEY_START)) {
+                display_card = binder_idx;
+                draw_binder_screen(fb, sub_fb, binder_idx, display_card, sub_bg_col, outer, gold, white);
+            } else if (down & KEY_B) {
+                state = STATE_MENU;
+                draw_menu_screen(fb, sub_fb, menu_idx, sub_bg_col, outer, gold, white);
+            }
+        }
+    }
+
+    return 0;
+}
+32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
 
     while (1) {
