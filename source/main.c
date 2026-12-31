@@ -353,7 +353,7 @@ int main(void) {
 
     return 0;
 }
-32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
+const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
 
     while (1) {
