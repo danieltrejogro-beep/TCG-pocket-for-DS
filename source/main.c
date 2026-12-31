@@ -1,27 +1,12 @@
 #include <nds.h>
 #include "bg.h"
+#include "sub_bg.h"
 #include "logo.h"
 #include "cards.h"
 
 static inline void put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
         fb[y * 256 + x] = c;
-    }
-}
-
-static void fill_screen(u16* buf, u16 color) {
-    for (int i = 0; i < 256 * 192; i++) {
-        buf[i] = color;
-    }
-}
-
-static void fill_rect(u16* buf, int x, int y, int w, int h, u16 color) {
-    for (int py = y; py < y + h; py++) {
-        if (py < 0 || py >= 192) continue;
-        for (int px = x; px < x + w; px++) {
-            if (px < 0 || px >= 256) continue;
-            buf[py * 256 + px] = color;
-        }
     }
 }
 
@@ -123,7 +108,7 @@ static void draw_shadow_oval(u16* sub_fb, int cx, int cy, int rx, int ry, u16 co
     }
 }
 
-static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 bg_col, u16 shadow_col) {
+static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 shadow_col) {
     if (NUM_CARDS <= 0 || !CARDS[idx].data) return;
 
     int w = CARDS[idx].w;
@@ -132,8 +117,21 @@ static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 bg_col, u16 sh
     int baseY = (192 - h) / 2 - 4;
     int cardY = baseY + offset_y;
 
-    // Clear only the area around the card + shadow
-    fill_rect(sub_fb, cardX - 8, baseY - 8, w + 16, h + 28, bg_col);
+    // Restore just the background strip behind the card + shadow from sub_bg_data
+    int cx0 = cardX - 8;
+    int cx1 = cardX + w + 8;
+    int cy0 = baseY - 8;
+    int cy1 = baseY + h + 20;
+    if (cx0 < 4) cx0 = 4;
+    if (cx1 > 252) cx1 = 252;
+    if (cy0 < 4) cy0 = 4;
+    if (cy1 > 188) cy1 = 188;
+
+    for (int py = cy0; py < cy1; py++) {
+        for (int px = cx0; px < cx1; px++) {
+            sub_fb[py * 256 + px] = sub_bg_data[py * 256 + px];
+        }
+    }
 
     // Shadow slightly narrows when the card floats higher
     int shadow_rx = (w / 2) - 4 + (offset_y / 2);
@@ -177,7 +175,6 @@ int main(void) {
     u16 outer      = RGB15(3, 8, 18)   | BIT(15);
     u16 gold       = RGB15(31, 25, 6)  | BIT(15);
     u16 white      = RGB15(31, 31, 31) | BIT(15);
-    u16 sub_bg_col = RGB15(5, 8, 11)   | BIT(15);
     u16 shadow_col = RGB15(2, 4, 6)    | BIT(15);
 
     // 1. Sky background + border
@@ -204,9 +201,11 @@ int main(void) {
     // 3. Initial text
     draw_text_centered(fb, "PRESS START", 146, 2, white, outer);
 
-    // 4. Solid navy bottom screen + initial Bulbasaur card with shadow
-    fill_screen(sub_fb, sub_bg_col);
-    draw_card_bob(sub_fb, 0, BOB_OFFSETS[0], sub_bg_col, shadow_col);
+    // 4. Draw landscape on bottom screen + initial Bulbasaur card
+    for (int i = 0; i < 256 * 192; i++) {
+        sub_fb[i] = sub_bg_data[i];
+    }
+    draw_card_bob(sub_fb, 0, BOB_OFFSETS[0], shadow_col);
 
     int blink_tick = 0;
     int last_show = 1;
@@ -222,7 +221,7 @@ int main(void) {
         if (bob_tick >= 4) {
             bob_tick = 0;
             bob_idx = (bob_idx + 1) & 15;
-            draw_card_bob(sub_fb, 0, BOB_OFFSETS[bob_idx], sub_bg_col, shadow_col);
+            draw_card_bob(sub_fb, 0, BOB_OFFSETS[bob_idx], shadow_col);
         }
 
         // Blinking PRESS START
