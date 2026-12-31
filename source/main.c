@@ -59,16 +59,23 @@ static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col) 
     if (NUM_CARDS <= 0 || idx < 0 || idx >= NUM_CARDS) return;
 
     CardInfo c = CARDS[idx];
+    if (c.w <= 0 || c.h <= 0 || !c.data) return;
+
     int scale = SPIN_LUT[spin_step & 31];
     int draw_w = (c.w * scale) >> 8;
     if (draw_w < 2) draw_w = 2;
+    if (draw_w > c.w) draw_w = c.w;
 
     int start_x = (256 - draw_w) / 2;
     int start_y = (192 - c.h) / 2;
     int max_x_start = (256 - c.w) / 2;
     int max_x_end   = max_x_start + c.w;
 
+    if (max_x_start < 0) max_x_start = 0;
+    if (max_x_end > 256) max_x_end = 256;
+
     for (int y = start_y; y < start_y + c.h; y++) {
+        if (y < 0 || y >= 192) continue;
         for (int x = max_x_start; x < start_x; x++) {
             sub_fb[y * 256 + x] = bg_col;
         }
@@ -79,17 +86,24 @@ static void draw_spinning_card(u16* sub_fb, int idx, int spin_step, u16 bg_col) 
 
     for (int y = 0; y < c.h; y++) {
         int dst_y = start_y + y;
+        if (dst_y < 0 || dst_y >= 192) continue;
         for (int dx = 0; dx < draw_w; dx++) {
+            int dst_x = start_x + dx;
+            if (dst_x < 0 || dst_x >= 256) continue;
             int src_x = (dx * c.w) / draw_w;
+            if (src_x >= c.w) src_x = c.w - 1;
             u16 color = c.data[y * c.w + src_x];
             if (color != 0) {
-                sub_fb[dst_y * 256 + start_x + dx] = color;
+                sub_fb[dst_y * 256 + dst_x] = color;
             }
         }
     }
 }
 
 int main(void) {
+    irqInit();
+    irqEnable(IRQ_VBLANK);
+
     // --- TOP SCREEN (Main Engine, VRAM_A) ---
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
@@ -167,7 +181,6 @@ int main(void) {
         RGB15( 5, 31, 31) | BIT(15)  // Cyan
     };
 
-    // Any button EXCEPT the D-Pad
     const u32 START_MASK = KEY_A | KEY_B | KEY_X | KEY_Y |
                            KEY_START | KEY_SELECT | KEY_L | KEY_R;
 
@@ -219,7 +232,6 @@ int main(void) {
                 }
             }
         } else {
-            // Color-cycling test screen on both displays
             if (color_tick == 0) {
                 u16 top_col = test_colors[color_idx % 6];
                 u16 bot_col = test_colors[(color_idx + 3) % 6];
@@ -230,7 +242,7 @@ int main(void) {
             }
 
             color_tick++;
-            if (color_tick >= 30) { // changes color every half second
+            if (color_tick >= 30) {
                 color_tick = 0;
                 color_idx = (color_idx + 1) % 6;
             }
