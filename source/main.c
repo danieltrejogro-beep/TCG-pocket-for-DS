@@ -1,4 +1,5 @@
 #include <nds.h>
+#include "bg.h"
 #include "logo.h"
 
 static inline void put_px(u16* fb, int x, int y, u16 c) {
@@ -53,19 +54,13 @@ int main(void) {
     BG_PALETTE_SUB[0] = RGB15(5, 8, 11);
 
     u16* fb = VRAM_A;
-    u16 sky_light = RGB15(18, 27, 31) | BIT(15);
-    u16 sky_mid   = RGB15(11, 22, 31) | BIT(15);
-    u16 sky_deep  = RGB15(6, 15, 27)  | BIT(15);
-    u16 outer     = RGB15(3, 8, 18)   | BIT(15);
-    u16 gold      = RGB15(31, 25, 6)  | BIT(15);
-    u16 white     = RGB15(31, 31, 31) | BIT(15);
+    u16 outer = RGB15(3, 8, 18)   | BIT(15);
+    u16 gold  = RGB15(31, 25, 6)  | BIT(15);
+    u16 white = RGB15(31, 31, 31) | BIT(15);
 
-    // 1. Background (banded sky gradient)
-    for (int y = 0; y < 192; y++) {
-        u16 c = (y < 64) ? sky_light : (y < 128) ? sky_mid : sky_deep;
-        for (int x = 0; x < 256; x++) {
-            fb[y * 256 + x] = c;
-        }
+    // 1. Background from assets/bg.png
+    for (int i = 0; i < 256 * 192; i++) {
+        fb[i] = bg_data[i];
     }
 
     // 2. Gold & navy border
@@ -98,7 +93,7 @@ int main(void) {
         }
     }
 
-    // 4. Blinking PRESS START (only redraw when state changes)
+    // 4. Blinking PRESS START (loops forever, cleanly restores bg_data)
     int frame = 0;
     int last_show = -1;
 
@@ -107,7 +102,9 @@ int main(void) {
         while (REG_VCOUNT < 192);
 
         frame++;
-        int show = (frame % 60) < 35;
+        if (frame >= 60) frame = 0;
+
+        int show = (frame < 35);
         if (show != last_show) {
             last_show = show;
             if (show) {
@@ -115,7 +112,7 @@ int main(void) {
             } else {
                 for (int y = 144; y < 162; y++) {
                     for (int x = 68; x < 188; x++) {
-                        fb[y * 256 + x] = sky_deep;
+                        fb[y * 256 + x] = bg_data[y * 256 + x];
                     }
                 }
             }
