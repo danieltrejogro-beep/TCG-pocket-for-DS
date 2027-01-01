@@ -564,7 +564,7 @@ int main(void) {
     world_init();
 
     Player player;
-    player_init(&player, 10 * TILE_SIZE, 6 * TILE_SIZE);
+        player_init(&player, (SHOP_TILE_X + 3) * TILE_SIZE, (SHOP_TILE_Y + 6) * TILE_SIZE);
 
     int cam_x = 0;
     int cam_y = 0;
