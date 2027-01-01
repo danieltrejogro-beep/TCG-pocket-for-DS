@@ -11,34 +11,14 @@ void player_init(Player* p, int start_x, int start_y) {
     p->x = start_x;
     p->y = start_y;
     p->dir = 0;
-    p->mode = MOVE_WALK;
     p->step_tick = 0;
     p->step_frame = 0;
-    p->bike_equipped = 0;
-}
-
-void player_set_bike(Player* p, int equipped) {
-    p->bike_equipped = equipped ? 1 : 0;
-    p->mode = p->bike_equipped ? MOVE_BIKE : MOVE_WALK;
-    p->step_tick = 0;
-    p->step_frame = 0;
+    p->moving = 0;
 }
 
 int player_update(Player* p, u32 held, int world_w, int world_h) {
-    int speed = 2;
-    int step_limit = 6; // Synced closer to 2px/frame ground speed
-    MoveMode active = MOVE_WALK;
-
-    if (p->bike_equipped) {
-        active = MOVE_BIKE;
-        speed = 5;
-        step_limit = 5;
-    } else if (held & KEY_B) {
-        active = MOVE_RUN;
-        speed = 4;
-        step_limit = 4; // Snappier run cycle
-    }
-
+    int speed = 2;       // 2px/frame smooth GBA walk speed
+    int step_limit = 7;  // Synced to 2px/frame so feet match ground movement
     int dx = 0;
     int dy = 0;
 
@@ -47,20 +27,17 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
     else if (held & KEY_UP)    { dy = -speed; p->dir = 1; }
     else if (held & KEY_DOWN)  { dy =  speed; p->dir = 0; }
 
-    p->mode = active;
-
     if (dx != 0 || dy != 0) {
+        p->moving = 1;
         p->x += dx;
         p->y += dy;
 
-        // Open walkable map for testing: only clamp to outer world edges
         if (p->x < 0) p->x = 0;
         if (p->x > world_w - PLAYER_W) p->x = world_w - PLAYER_W;
         if (p->y < 0) p->y = 0;
         if (p->y > world_h - PLAYER_H) p->y = world_h - PLAYER_H;
 
-        int anim_idx = (active == MOVE_BIKE) ? 3 : ((active == MOVE_RUN) ? 2 : 1);
-        int count = PLAYER_ANIMS[anim_idx][p->dir].count;
+        int count = PLAYER_ANIMS[1][p->dir].count; // 1 = walk
         if (count <= 0) count = 1;
 
         p->step_tick++;
@@ -71,7 +48,8 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         return 1;
     }
 
-    if (p->step_frame != 0 || p->step_tick != 0) {
+    if (p->moving || p->step_frame != 0 || p->step_tick != 0) {
+        p->moving = 0;
         p->step_frame = 0;
         p->step_tick = 0;
         return 1;
@@ -95,14 +73,7 @@ void player_draw(u16* fb, const Player* p, int cam_x, int cam_y) {
     int dir = p->dir;
     if (dir < 0 || dir >= PLAYER_DIRS) dir = 0;
 
-    int is_moving = (p->step_tick != 0 || p->step_frame != 0);
-    int anim_idx = 0; // idle
-    if (p->bike_equipped) {
-        anim_idx = 3; // bike
-    } else if (is_moving) {
-        anim_idx = (p->mode == MOVE_RUN) ? 2 : 1; // run or walk
-    }
-
+    int anim_idx = p->moving ? 1 : 0; // 0 = idle, 1 = walk
     int count = PLAYER_ANIMS[anim_idx][dir].count;
     int frame = (count > 0) ? (p->step_frame % count) : 0;
     const u16* sprite = PLAYER_ANIMS[anim_idx][dir].frames[frame];
