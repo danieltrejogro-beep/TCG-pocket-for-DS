@@ -487,36 +487,72 @@ static void draw_binder_grid(u16* sub_fb, int cursor, u16 outer, u16 gold, u16 w
 }
 
 static inline u16 get_world_pixel(int wx, int wy, int time_of_day) {
-    u16 grass_a, grass_b, grass_c, path_a, path_b;
+    u16 grass_base, grass_tuft, grass_edge;
+    u16 path_base, path_dot, path_edge;
+
     if (time_of_day == 0) {
-        grass_a = RGB15(10, 22, 10) | BIT(15);
-        grass_b = RGB15(12, 24, 11) | BIT(15);
-        grass_c = RGB15(8, 19, 8)   | BIT(15);
-        path_a  = RGB15(24, 21, 14) | BIT(15);
-        path_b  = RGB15(22, 19, 12) | BIT(15);
+        // Morning (FireRed soft greens + warm sand)
+        grass_base = RGB15(13, 25, 16) | BIT(15);
+        grass_tuft = RGB15(9,  20, 12) | BIT(15);
+        grass_edge = RGB15(16, 27, 18) | BIT(15);
+        path_base  = RGB15(28, 26, 17) | BIT(15);
+        path_dot   = RGB15(24, 21, 13) | BIT(15);
+        path_edge  = RGB15(21, 24, 15) | BIT(15);
     } else if (time_of_day == 1) {
-        grass_a = RGB15(14, 23, 9)  | BIT(15);
-        grass_b = RGB15(16, 25, 10) | BIT(15);
-        grass_c = RGB15(11, 20, 7)  | BIT(15);
-        path_a  = RGB15(26, 22, 14) | BIT(15);
-        path_b  = RGB15(23, 19, 11) | BIT(15);
+        // Noon (bright warm daylight)
+        grass_base = RGB15(15, 26, 15) | BIT(15);
+        grass_tuft = RGB15(10, 21, 11) | BIT(15);
+        grass_edge = RGB15(18, 28, 17) | BIT(15);
+        path_base  = RGB15(29, 27, 18) | BIT(15);
+        path_dot   = RGB15(25, 22, 13) | BIT(15);
+        path_edge  = RGB15(22, 25, 15) | BIT(15);
     } else {
-        grass_a = RGB15(3, 8, 9)    | BIT(15);
-        grass_b = RGB15(4, 10, 11)  | BIT(15);
-        grass_c = RGB15(2, 6, 7)    | BIT(15);
-        path_a  = RGB15(10, 10, 11) | BIT(15);
-        path_b  = RGB15(8, 8, 9)    | BIT(15);
+        // Night
+        grass_base = RGB15(4,  9,  10) | BIT(15);
+        grass_tuft = RGB15(2,  6,  8)  | BIT(15);
+        grass_edge = RGB15(5,  11, 12) | BIT(15);
+        path_base  = RGB15(11, 11, 12) | BIT(15);
+        path_dot   = RGB15(8,  8,  10) | BIT(15);
+        path_edge  = RGB15(7,  10, 10) | BIT(15);
     }
 
-    if ((wy >= 360 && wy < 408) || (wx >= 488 && wx < 536)) {
-        return (((wx >> 3) + (wy >> 3)) & 1) ? path_a : path_b;
-    }
+    // Main horizontal & vertical roads (aligned to 16x16 tiles)
+    int on_h_road = (wy >= 352 && wy < 416);
+    int on_v_road = (wx >= 480 && wx < 544);
+    int on_road   = on_h_road || on_v_road;
 
     int tx = wx & 15;
     int ty = wy & 15;
-    if ((tx == 3 && ty == 5) || (tx == 11 && ty == 12)) return grass_c;
-    if (((wx >> 4) + (wy >> 4)) & 1) return grass_b;
-    return grass_a;
+
+    if (on_road) {
+        // Soft 2px grass-to-sand transition border along road edges
+        int edge_h = on_h_road && !on_v_road && (wy < 354 || wy >= 414);
+        int edge_v = on_v_road && !on_h_road && (wx < 482 || wx >= 542);
+        if (edge_h || edge_v) return path_edge;
+
+        // Subtle scattered FireRed sand pebbles (not a checkerboard)
+        if ((tx == 4 && ty == 6) || (tx == 5 && ty == 7) ||
+            (tx == 11 && ty == 12) || (tx == 12 && ty == 11)) {
+            return path_dot;
+        }
+        return path_base;
+    }
+
+    // Soft highlight border right next to the road
+    int near_road = (wy >= 350 && wy < 418 && wx >= 478 && wx < 546) ||
+                    (wy >= 350 && wy < 418) ||
+                    (wx >= 478 && wx < 546);
+    if (near_road && ((wy >= 350 && wy < 352) || (wy >= 416 && wy < 418) ||
+                      (wx >= 478 && wx < 480) || (wx >= 544 && wx < 546))) {
+        return grass_edge;
+    }
+
+    // Tiny FireRed grass blade tufts inside each 16x16 tile
+    if ((tx == 6 && ty == 10) || (tx == 7 && ty == 11) || (tx == 8 && ty == 10) ||
+        (tx == 12 && ty == 4) || (tx == 13 && ty == 5)) {
+        return grass_tuft;
+    }
+    return grass_base;
 }
 
 static void draw_tree_sprite(u16* fb, int sx, int sy) {
@@ -581,33 +617,6 @@ static void draw_pause_menu(u16* fb, int pause_idx, u16 outer, u16 gold, u16 whi
     }
 }
 
-static void draw_bag_menu(u16* fb, int bike_equipped, u16 outer, u16 gold, u16 white) {
-    u16 box_bg = RGB15(7, 12, 22)  | BIT(15);
-    u16 box_hi = RGB15(10, 17, 30) | BIT(15);
-    u16 shadow = RGB15(1, 3, 6)    | BIT(15);
-
-    int mx = 52;
-    int my = 56;
-    int mw = 152;
-    int mh = 76;
-
-    fill_rect(fb, mx + 2, my + 2, mw, mh, shadow);
-    fill_rect(fb, mx, my, mw, mh, box_bg);
-    draw_rect_outline(fb, mx, my, mw, mh, 2, gold);
-
-    draw_text_centered(fb, "BAG", my + 8, 1, gold, outer);
-
-    int bx = mx + 10;
-    int by = my + 26;
-    int bw = mw - 20;
-    int bh = 22;
-    fill_rect(fb, bx, by, bw, bh, box_hi);
-    draw_rect_outline(fb, bx, by, bw, bh, 1, gold);
-    draw_text_centered(fb, bike_equipped ? "BIKE  ON" : "BIKE  OFF", by + 8, 1, gold, outer);
-
-    draw_text_centered(fb, "A TOGGLE   B CLOSE", my + 56, 1, white, outer);
-}
-
 static void draw_world_view(u16* fb, int cam_x, int cam_y, const Player* p, int time_of_day, int day_of_week, int actions_left, u16 outer, u16 gold) {
     for (int y = 0; y < 192; y++) {
         int wy = cam_y + y;
@@ -636,10 +645,9 @@ static void draw_world_ui(u16* sub_fb, int day_of_week, u16 outer, u16 gold, u16
     fill_screen(sub_fb, navy);
     draw_border(sub_fb, outer, gold);
     draw_text_centered(sub_fb, (day_of_week == 5) ? "TOURNAMENT DAY" : "TOWN TEST", 24, 2, gold, outer);
-    draw_text_centered(sub_fb, "DPAD TO WALK", 66, 1, white, outer);
-    draw_text_centered(sub_fb, "HOLD B TO RUN", 84, 1, white, outer);
-    draw_text_centered(sub_fb, "Y OPEN BAG", 102, 1, gold, outer);
-    draw_text_centered(sub_fb, "A USE ACTION PIP", 120, 1, white, outer);
+    draw_text_centered(sub_fb, "DPAD TO WALK", 76, 1, white, outer);
+    draw_text_centered(sub_fb, "A USE ACTION PIP", 98, 1, white, outer);
+    draw_text_centered(sub_fb, "X SKIP TIME", 120, 1, white, outer);
     draw_text_centered(sub_fb, "START FOR MENU", 148, 1, gold, outer);
 }
 int main(void) {
@@ -685,7 +693,6 @@ int main(void) {
     int actions_left = 3;
     int pause_open = 0;
     int pause_idx = 0;
-    int bag_open = 0;
 
     draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
 
@@ -743,7 +750,6 @@ int main(void) {
                     state = 3;
                     pause_open = 0;
                     pause_idx = 0;
-                    bag_open = 0;
                     player_init(&player, (WORLD_W / 2) - (PLAYER_W / 2), (WORLD_H / 2) - (PLAYER_H / 2));
                     int cam_x, cam_y;
                     player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
@@ -842,33 +848,11 @@ int main(void) {
                 continue;
             }
 
-            if (bag_open) {
-                if (down & KEY_A) {
-                    player_set_bike(&player, !player.bike_equipped);
-                    draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
-                    draw_bag_menu(top_buf, player.bike_equipped, outer, gold, white);
-                    present_top(fb);
-                } else if (down & KEY_B || down & KEY_Y) {
-                    bag_open = 0;
-                    draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
-                    present_top(fb);
-                }
-                continue;
-            }
-
             if (down & KEY_START) {
                 pause_open = 1;
                 pause_idx = 0;
                 draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
                 draw_pause_menu(top_buf, pause_idx, outer, gold, white);
-                present_top(fb);
-                continue;
-            }
-
-            if (down & KEY_Y) {
-                bag_open = 1;
-                draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
-                draw_bag_menu(top_buf, player.bike_equipped, outer, gold, white);
                 present_top(fb);
                 continue;
             }
