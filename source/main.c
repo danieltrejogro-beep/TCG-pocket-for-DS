@@ -13,7 +13,6 @@
 static u16 top_buf[256 * 192];
 
 static void present_top(u16* fb) {
-    DC_FlushRange(top_buf, sizeof(top_buf)); // DMA skips the CPU cache
     dmaCopy(top_buf, fb, sizeof(top_buf));
 }
 
@@ -525,12 +524,34 @@ static void draw_pause_menu(u16* fb, int pause_idx, u16 outer, u16 gold, u16 whi
     }
 }
 
+static void draw_shop_test(u16* fb, u16 outer, u16 gold, u16 white) {
+    u16 navy   = RGB15(3, 6, 12)  | BIT(15);
+    u16 box_bg = RGB15(7, 12, 22) | BIT(15);
+
+    fill_screen(fb, navy);
+    draw_border(fb, outer, gold);
+    draw_text_centered(fb, "CARD SHOP INTERIOR", 40, 2, gold, outer);
+
+    // Big centered EXIT button
+    int bx = 78;
+    int by = 92;
+    int bw = 100;
+    int bh = 32;
+    fill_rect(fb, bx, by, bw, bh, box_bg);
+    draw_rect_outline(fb, bx, by, bw, bh, 2, gold);
+    draw_text_centered(fb, "EXIT", by + 10, 2, white, outer);
+
+    draw_text_centered(fb, "PRESS A OR B", 150, 1, white, outer);
+}
+
 typedef enum {
     STATE_TITLE = 0,
     STATE_MENU,
     STATE_BINDER,
     STATE_OVERWORLD,
-    STATE_PAUSE
+    STATE_PAUSE,
+    STATE_ENTERING,
+    STATE_SHOP
 } GameState;
 
 int main(void) {
@@ -560,11 +581,13 @@ int main(void) {
     int actions_left = 3;
     int bob_tick     = 0;
     int frame_tick   = 0;
+    int door_open    = 0;
+    int enter_timer  = 0;
 
     world_init();
 
     Player player;
-        player_init(&player, (SHOP_TILE_X + 3) * TILE_SIZE, (SHOP_TILE_Y + 6) * TILE_SIZE);
+    player_init(&player, (SHOP_TILE_X + 3) * TILE_SIZE, (SHOP_TILE_Y + 6) * TILE_SIZE);
 
     int cam_x = 0;
     int cam_y = 0;
@@ -653,10 +676,16 @@ int main(void) {
             } else {
                 player_update(&player, held, WORLD_W, WORLD_H);
                 player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
+
+                if ((held & KEY_UP) && !player.moving && world_is_door(player.x, player.y)) {
+                    state = STATE_ENTERING;
+                    door_open = 0;
+                    enter_timer = 0;
+                }
             }
 
             world_draw_ground(top_buf, cam_x, cam_y, frame_tick);
-            world_draw_props(top_buf, cam_x, cam_y);
+            world_draw_props(top_buf, cam_x, cam_y, door_open);
             player_draw(top_buf, &player, cam_x, cam_y);
             draw_p5_hud(top_buf, day_of_week, time_of_day, actions_left);
 
@@ -664,6 +693,39 @@ int main(void) {
                 draw_pause_menu(top_buf, pause_idx, outer, gold, white);
             }
             present_top(fb);
+        }
+        else if (state == STATE_ENTERING) {
+            enter_timer++;
+
+            if (enter_timer <= 16) {
+                door_open = enter_timer / 2;
+            } else if (enter_timer <= 28) {
+                door_open = 8;
+                player.dir = 1;
+                player.y -= 1;
+            } else {
+                state = STATE_SHOP;
+                door_open = 0;
+                draw_shop_test(top_buf, outer, gold, white);
+                present_top(fb);
+                continue;
+            }
+
+            world_draw_ground(top_buf, cam_x, cam_y, frame_tick);
+            world_draw_props(top_buf, cam_x, cam_y, door_open);
+            if (enter_timer <= 24) {
+                player_draw(top_buf, &player, cam_x, cam_y);
+            }
+            draw_p5_hud(top_buf, day_of_week, time_of_day, actions_left);
+            present_top(fb);
+        }
+        else if (state == STATE_SHOP) {
+            if ((down & KEY_A) || (down & KEY_B) || (down & KEY_START)) {
+                player_init(&player, SHOP_DOOR_TX * TILE_SIZE, (SHOP_DOOR_TY + 1) * TILE_SIZE);
+                player.dir = 0;
+                player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
+                state = STATE_OVERWORLD;
+            }
         }
         else if (state == STATE_PAUSE) {
             if (down & KEY_UP)   pause_idx = (pause_idx + 3) % 4;
@@ -693,7 +755,7 @@ int main(void) {
             }
 
             world_draw_ground(top_buf, cam_x, cam_y, frame_tick);
-            world_draw_props(top_buf, cam_x, cam_y);
+            world_draw_props(top_buf, cam_x, cam_y, 0);
             player_draw(top_buf, &player, cam_x, cam_y);
             draw_p5_hud(top_buf, day_of_week, time_of_day, actions_left);
             draw_pause_menu(top_buf, pause_idx, outer, gold, white);
