@@ -122,10 +122,12 @@ void player_draw(u16* fb, const Player* p, int cam_x, int cam_y) {
 
     if (p->moving) {
         if (p->running) {
-            anim_idx = 2; // run (4 frames across the 16px tile)
+            anim_idx = 2; // run
             int count = PLAYER_ANIMS[2][dir].count;
-            frame = (p->step_px / 4) % (count > 0 ? count : 1);
-            bob_y = (frame == 0 || frame == 2) ? 1 : 0;
+            // Spread the 4 run frames across 2 tiles instead of cramming all 4 into 1 tile
+            int run_phase = (p->step_parity * 2) + (p->step_px >= 8 ? 1 : 0);
+            frame = run_phase % (count > 0 ? count : 1);
+            bob_y = (p->step_px < 8) ? 1 : 0;
         } else {
             // Walk: first half shows stride, second half returns to idle
             if (p->step_px < 9) {
