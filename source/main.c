@@ -7,6 +7,7 @@
 #include "player.h"
 #include "tree.h"
 #include "shop.h"
+#include "movement.h"
 
 #define WORLD_W 1024
 #define WORLD_H 768
@@ -518,20 +519,6 @@ static inline u16 get_world_pixel(int wx, int wy, int time_of_day) {
     return grass_a;
 }
 
-static void draw_player(u16* fb, int px, int py, int dir, int step_frame) {
-    if (dir < 0 || dir >= PLAYER_DIRS) dir = 0;
-    if (step_frame < 0 || step_frame >= PLAYER_FRAMES) step_frame = 0;
-    const u16* sprite = PLAYER_SPRITES[dir][step_frame];
-    for (int y = 0; y < PLAYER_H; y++) {
-        for (int x = 0; x < PLAYER_W; x++) {
-            u16 color = sprite[y * PLAYER_W + x];
-            if (color != 0) {
-                put_px(fb, px + x, py + y, color);
-            }
-        }
-    }
-}
-
 static void draw_tree_sprite(u16* fb, int sx, int sy) {
     if (sx <= -TREE_W || sx >= 256 || sy <= -TREE_H || sy >= 192) return;
     for (int y = 0; y < TREE_H; y++) {
@@ -594,7 +581,34 @@ static void draw_pause_menu(u16* fb, int pause_idx, u16 outer, u16 gold, u16 whi
     }
 }
 
-static void draw_world_view(u16* fb, int cam_x, int cam_y, int px, int py, int dir, int step_frame, int time_of_day, int day_of_week, int actions_left, u16 outer, u16 gold) {
+static void draw_bag_menu(u16* fb, int bike_equipped, u16 outer, u16 gold, u16 white) {
+    u16 box_bg = RGB15(7, 12, 22)  | BIT(15);
+    u16 box_hi = RGB15(10, 17, 30) | BIT(15);
+    u16 shadow = RGB15(1, 3, 6)    | BIT(15);
+
+    int mx = 52;
+    int my = 56;
+    int mw = 152;
+    int mh = 76;
+
+    fill_rect(fb, mx + 2, my + 2, mw, mh, shadow);
+    fill_rect(fb, mx, my, mw, mh, box_bg);
+    draw_rect_outline(fb, mx, my, mw, mh, 2, gold);
+
+    draw_text_centered(fb, "BAG", my + 8, 1, gold, outer);
+
+    int bx = mx + 10;
+    int by = my + 26;
+    int bw = mw - 20;
+    int bh = 22;
+    fill_rect(fb, bx, by, bw, bh, box_hi);
+    draw_rect_outline(fb, bx, by, bw, bh, 1, gold);
+    draw_text_centered(fb, bike_equipped ? "BIKE  ON" : "BIKE  OFF", by + 8, 1, gold, outer);
+
+    draw_text_centered(fb, "A TOGGLE   B CLOSE", my + 56, 1, white, outer);
+}
+
+static void draw_world_view(u16* fb, int cam_x, int cam_y, const Player* p, int time_of_day, int day_of_week, int actions_left, u16 outer, u16 gold) {
     for (int y = 0; y < 192; y++) {
         int wy = cam_y + y;
         for (int x = 0; x < 256; x++) {
@@ -611,11 +625,8 @@ static void draw_world_view(u16* fb, int cam_x, int cam_y, int px, int py, int d
         draw_tree_sprite(fb, WORLD_W - TREE_W - cam_x, y - cam_y);
     }
 
-    int shop_x = 380;
-    int shop_y = 268;
-    draw_shop_sprite(fb, shop_x - cam_x, shop_y - cam_y);
-
-    draw_player(fb, px - cam_x, py - cam_y, dir, step_frame);
+    draw_shop_sprite(fb, 380 - cam_x, 268 - cam_y);
+    player_draw(fb, p, cam_x, cam_y);
     draw_border(fb, outer, gold);
     draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
 }
@@ -627,8 +638,8 @@ static void draw_world_ui(u16* sub_fb, int day_of_week, u16 outer, u16 gold, u16
     draw_text_centered(sub_fb, (day_of_week == 5) ? "TOURNAMENT DAY" : "TOWN TEST", 24, 2, gold, outer);
     draw_text_centered(sub_fb, "DPAD TO WALK", 66, 1, white, outer);
     draw_text_centered(sub_fb, "HOLD B TO RUN", 84, 1, white, outer);
-    draw_text_centered(sub_fb, "A USE ACTION PIP", 102, 1, white, outer);
-    draw_text_centered(sub_fb, "X NAP SKIP TIME", 120, 1, white, outer);
+    draw_text_centered(sub_fb, "Y OPEN BAG", 102, 1, gold, outer);
+    draw_text_centered(sub_fb, "A USE ACTION PIP", 120, 1, white, outer);
     draw_text_centered(sub_fb, "START FOR MENU", 148, 1, gold, outer);
 }
 int main(void) {
@@ -666,16 +677,15 @@ int main(void) {
     int bob_tick = 0;
     int bob_idx = 0;
 
-    int px = (WORLD_W / 2) - (PLAYER_W / 2);
-    int py = (WORLD_H / 2) - (PLAYER_H / 2);
-    int dir = 0;
-    int step_tick = 0;
-    int step_frame = 0;
+    Player player;
+    player_init(&player, (WORLD_W / 2) - (PLAYER_W / 2), (WORLD_H / 2) - (PLAYER_H / 2));
+
     int day_of_week = 0;
     int time_of_day = 0;
     int actions_left = 3;
     int pause_open = 0;
     int pause_idx = 0;
+    int bag_open = 0;
 
     draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
 
@@ -733,19 +743,11 @@ int main(void) {
                     state = 3;
                     pause_open = 0;
                     pause_idx = 0;
-                    px = (WORLD_W / 2) - (PLAYER_W / 2);
-                    py = (WORLD_H / 2) - (PLAYER_H / 2);
-                    dir = 0;
-                    step_tick = 0;
-                    step_frame = 0;
-                    int cam_x = px + (PLAYER_W / 2) - 128;
-                    int cam_y = py + (PLAYER_H / 2) - 96;
-                    if (cam_x < 0) cam_x = 0;
-                    if (cam_y < 0) cam_y = 0;
-                    if (cam_x > WORLD_W - 256) cam_x = WORLD_W - 256;
-                    if (cam_y > WORLD_H - 192) cam_y = WORLD_H - 192;
-                    draw_world_view(top_buf, cam_x, cam_y, px, py, dir, step_frame, time_of_day, day_of_week, actions_left, outer, gold);
-                    swiWaitForVBlank();
+                    bag_open = 0;
+                    player_init(&player, (WORLD_W / 2) - (PLAYER_W / 2), (WORLD_H / 2) - (PLAYER_H / 2));
+                    int cam_x, cam_y;
+                    player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
+                    draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
                     present_top(fb);
                     draw_world_ui(sub_fb, day_of_week, outer, gold, white);
                 } else if (menu_idx == 1) {
@@ -805,12 +807,8 @@ int main(void) {
                 draw_trainer_id(sub_fb, day_of_week, time_of_day, outer, gold, white);
             }
         } else if (state == 3) {
-            int cam_x = px + (PLAYER_W / 2) - 128;
-            int cam_y = py + (PLAYER_H / 2) - 96;
-            if (cam_x < 0) cam_x = 0;
-            if (cam_y < 0) cam_y = 0;
-            if (cam_x > WORLD_W - 256) cam_x = WORLD_W - 256;
-            if (cam_y > WORLD_H - 192) cam_y = WORLD_H - 192;
+            int cam_x, cam_y;
+            player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
 
             if (pause_open) {
                 int redraw_pause = 0;
@@ -819,14 +817,12 @@ int main(void) {
                     redraw_pause = 1;
                 } else if (down & KEY_START || down & KEY_B) {
                     pause_open = 0;
-                    draw_world_view(top_buf, cam_x, cam_y, px, py, dir, step_frame, time_of_day, day_of_week, actions_left, outer, gold);
-                    swiWaitForVBlank();
+                    draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
                     present_top(fb);
                 } else if (down & KEY_A) {
                     pause_open = 0;
                     if (pause_idx == 0) {
-                        draw_world_view(top_buf, cam_x, cam_y, px, py, dir, step_frame, time_of_day, day_of_week, actions_left, outer, gold);
-                        swiWaitForVBlank();
+                        draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
                         present_top(fb);
                     } else {
                         state = 0;
@@ -839,9 +835,22 @@ int main(void) {
                 }
 
                 if (redraw_pause) {
-                    draw_world_view(top_buf, cam_x, cam_y, px, py, dir, step_frame, time_of_day, day_of_week, actions_left, outer, gold);
+                    draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
                     draw_pause_menu(top_buf, pause_idx, outer, gold, white);
-                    swiWaitForVBlank();
+                    present_top(fb);
+                }
+                continue;
+            }
+
+            if (bag_open) {
+                if (down & KEY_A) {
+                    player_set_bike(&player, !player.bike_equipped);
+                    draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
+                    draw_bag_menu(top_buf, player.bike_equipped, outer, gold, white);
+                    present_top(fb);
+                } else if (down & KEY_B || down & KEY_Y) {
+                    bag_open = 0;
+                    draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
                     present_top(fb);
                 }
                 continue;
@@ -850,9 +859,16 @@ int main(void) {
             if (down & KEY_START) {
                 pause_open = 1;
                 pause_idx = 0;
-                draw_world_view(top_buf, cam_x, cam_y, px, py, dir, step_frame, time_of_day, day_of_week, actions_left, outer, gold);
+                draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
                 draw_pause_menu(top_buf, pause_idx, outer, gold, white);
-                swiWaitForVBlank();
+                present_top(fb);
+                continue;
+            }
+
+            if (down & KEY_Y) {
+                bag_open = 1;
+                draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
+                draw_bag_menu(top_buf, player.bike_equipped, outer, gold, white);
                 present_top(fb);
                 continue;
             }
@@ -874,58 +890,13 @@ int main(void) {
                 need_redraw = 1;
             }
 
-            int speed = (held & KEY_B) ? 4 : 2;
-            int step_limit = (held & KEY_B) ? 5 : 8;
-            int dx = 0;
-            int dy = 0;
-
-            if (held & KEY_LEFT)       { dx = -speed; dir = 2; }
-            else if (held & KEY_RIGHT) { dx =  speed; dir = 3; }
-            else if (held & KEY_UP)    { dy = -speed; dir = 1; }
-            else if (held & KEY_DOWN)  { dy =  speed; dir = 0; }
-
-            if (dx != 0 || dy != 0) {
-                px += dx;
-                py += dy;
-
-                if (px < TREE_W - 4) px = TREE_W - 4;
-                if (px > WORLD_W - TREE_W + 4 - PLAYER_W) px = WORLD_W - TREE_W + 4 - PLAYER_W;
-                if (py < TREE_H - 10) py = TREE_H - 10;
-                if (py > WORLD_H - TREE_H + 6 - PLAYER_H) py = WORLD_H - TREE_H + 6 - PLAYER_H;
-
-                int s_left = 380;
-                int s_top = 268 + 18;
-                int s_right = 380 + SHOP_W;
-                int s_bottom = 268 + SHOP_H - 8;
-
-                if (px + PLAYER_W > s_left && px < s_right && py + PLAYER_H > s_top && py < s_bottom) {
-                    if (dir == 0) py = s_top - PLAYER_H;
-                    else if (dir == 1) py = s_bottom;
-                    else if (dir == 2) px = s_right;
-                    else if (dir == 3) px = s_left - PLAYER_W;
-                }
-
-                step_tick++;
-                if (step_tick >= step_limit) {
-                    step_tick = 0;
-                    step_frame = (step_frame == 1) ? 2 : 1;
-                }
-                need_redraw = 1;
-            } else if (step_frame != 0) {
-                step_frame = 0;
-                step_tick = 0;
+            if (player_update(&player, held, WORLD_W, WORLD_H)) {
                 need_redraw = 1;
             }
 
             if (need_redraw) {
-                cam_x = px + (PLAYER_W / 2) - 128;
-                cam_y = py + (PLAYER_H / 2) - 96;
-                if (cam_x < 0) cam_x = 0;
-                if (cam_y < 0) cam_y = 0;
-                if (cam_x > WORLD_W - 256) cam_x = WORLD_W - 256;
-                if (cam_y > WORLD_H - 192) cam_y = WORLD_H - 192;
-                draw_world_view(top_buf, cam_x, cam_y, px, py, dir, step_frame, time_of_day, day_of_week, actions_left, outer, gold);
-                swiWaitForVBlank();
+                player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
+                draw_world_view(top_buf, cam_x, cam_y, &player, time_of_day, day_of_week, actions_left, outer, gold);
                 present_top(fb);
             }
         }
