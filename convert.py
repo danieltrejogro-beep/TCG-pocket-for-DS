@@ -10,6 +10,8 @@ BG_SIZE = (256, 192)
 LOGO_MAX_W = 200
 CARD_TARGET_H = 128
 TRAINER_TARGET_H = 64
+PLAYER_FRAME_W = 20
+PLAYER_FRAME_H = 24
 
 
 def rgb_to_ds_u16(r, g, b):
@@ -236,6 +238,69 @@ def write_trainer():
     print(f"Wrote {out_path} ({nw}x{nh})")
 
 
+def write_player():
+    path = find_image(ASSETS_DIR, "player_sheet")
+    if not path:
+        print("No assets/player_sheet found — skipping player.h")
+        return
+
+    img = Image.open(path).convert("RGBA")
+    w, h = img.size
+
+    bbox = img.getbbox()
+    if bbox:
+        img = img.crop(bbox)
+        w, h = img.size
+
+    cols = 3
+    rows = 4
+    cell_w = w / cols
+    cell_h = h / rows
+
+    frames = []
+    for r in range(rows):
+        for c in range(cols):
+            x0 = int(round(c * cell_w))
+            y0 = int(round(r * cell_h))
+            x1 = int(round((c + 1) * cell_w))
+            y1 = int(round((r + 1) * cell_h))
+            cell = img.crop((x0, y0, x1, y1))
+
+            cb = cell.getbbox()
+            if cb:
+                cell = cell.crop(cb)
+            cw, ch = cell.size
+            scale = min(PLAYER_FRAME_W / cw, PLAYER_FRAME_H / ch)
+            nw = max(1, int(round(cw * scale)))
+            nh = max(1, int(round(ch * scale)))
+            cell = cell.resize((nw, nh), Image.NEAREST)
+
+            canvas = Image.new("RGBA", (PLAYER_FRAME_W, PLAYER_FRAME_H), (0, 0, 0, 0))
+            ox = (PLAYER_FRAME_W - nw) // 2
+            oy = PLAYER_FRAME_H - nh
+            canvas.paste(cell, (ox, oy))
+            frames.append(image_to_u16_list(canvas, allow_transparency=True))
+
+    out_path = os.path.join(OUT_DIR, "player.h")
+    with open(out_path, "w") as f:
+        f.write("#ifndef PLAYER_HEADER_GUARD\n#define PLAYER_HEADER_GUARD\n\n")
+        f.write("#include <nds.h>\n\n")
+        f.write(f"#define PLAYER_W {PLAYER_FRAME_W}\n")
+        f.write(f"#define PLAYER_H {PLAYER_FRAME_H}\n")
+        f.write(f"#define PLAYER_DIRS {rows}\n")
+        f.write(f"#define PLAYER_FRAMES {cols}\n\n")
+        for i, data in enumerate(frames):
+            f.write(f"static const u16 player_frame_{i}[{len(data)}] = {{\n")
+            f.write(format_array(data))
+            f.write("\n};\n\n")
+        f.write(f"static const u16* PLAYER_SPRITES[{rows}][{cols}] = {{\n")
+        for r in range(rows):
+            names = ", ".join(f"player_frame_{r * cols + c}" for c in range(cols))
+            f.write(f"    {{ {names} }},\n")
+        f.write("};\n\n#endif\n")
+    print(f"Wrote {out_path} ({PLAYER_FRAME_W}x{PLAYER_FRAME_H}, {rows}x{cols})")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     write_bg()
@@ -244,6 +309,7 @@ def main():
     write_cards()
     write_card_back()
     write_trainer()
+    write_player()
 
 
 if __name__ == "__main__":
