@@ -26,7 +26,7 @@ void player_set_bike(Player* p, int equipped) {
 
 int player_update(Player* p, u32 held, int world_w, int world_h) {
     int speed = 2;
-    int step_limit = 8; // Tuned to match 2px/frame so feet don't look faster than movement
+    int step_limit = 8; // Tuned to match 2px/frame so feet don't outpace movement
     MoveMode active = MOVE_WALK;
 
     if (p->bike_equipped) {
@@ -60,7 +60,7 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         p->step_tick++;
         if (p->step_tick >= step_limit) {
             p->step_tick = 0;
-            if (active == MOVE_RUN || active == MOVE_BIKE) {
+            if ((active == MOVE_RUN || active == MOVE_BIKE) && PLAYER_FRAMES >= 6) {
                 if (p->step_frame < 3 || p->step_frame >= 5) p->step_frame = 3;
                 else p->step_frame++;
             } else {
