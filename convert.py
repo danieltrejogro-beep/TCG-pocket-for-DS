@@ -266,22 +266,23 @@ def load_cropped_sprite(path, fit_w, fit_h, canvas_w=PLAYER_FRAME_W, canvas_h=PL
 
 
 def write_player():
+def write_player():
     if not os.path.isdir(PLAYER_DIR):
         print("No assets/player folder found — skipping player.h")
         return
 
-    # 0=down(front), 1=up(back), 2=left, 3=right
-    dirs = ["front", "back", "left", "right"]
-    # 0=idle, 1=walk, 2=run, 3=bike
-    modes = ["idle", "walk", "run", "bike"]
+    # 0=down, 1=up, 2=left, 3=right
+    dirs = ["down", "up", "left", "right"]
+    # 0=idle, 1=walk
+    modes = ["idle", "walk"]
 
     all_arrays = []
     anim_meta = {}  # (mode_idx, dir_idx) -> list of array names
 
     for m_idx, mode in enumerate(modes):
         mode_dir = os.path.join(PLAYER_DIR, mode)
-        # Force 16x32 for idle/walk/run, 36x36 for bike
-        fit_w, fit_h = (36, 36) if mode == "bike" else (16, 32)
+        # Fit character cleanly into 16x32 inside the 36x36 uniform canvas
+        fit_w, fit_h = (16, 32)
         for d_idx, d_name in enumerate(dirs):
             names = []
             if os.path.isdir(mode_dir):
@@ -304,7 +305,7 @@ def write_player():
         f.write("#include <nds.h>\n\n")
         f.write(f"#define PLAYER_W {PLAYER_FRAME_W}\n")
         f.write(f"#define PLAYER_H {PLAYER_FRAME_H}\n")
-        f.write("#define PLAYER_MODES 4\n")
+        f.write(f"#define PLAYER_MODES {len(modes)}\n")
         f.write("#define PLAYER_DIRS 4\n\n")
 
         for arr_name, data in all_arrays:
@@ -337,7 +338,6 @@ def write_player():
         f.write("};\n\n#endif\n")
 
     print(f"Wrote {out_path} ({len(all_arrays)} sprites loaded; canvas {PLAYER_FRAME_W}x{PLAYER_FRAME_H})")
-
 
 def write_tree():
     path = find_image(ASSETS_DIR, "tree")
