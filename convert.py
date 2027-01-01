@@ -4,13 +4,14 @@ from PIL import Image
 
 ASSETS_DIR = "assets"
 CARDS_DIR = os.path.join(ASSETS_DIR, "cards")
+PLAYER_DIR = os.path.join(ASSETS_DIR, "player")
 OUT_DIR = "source"
 
 BG_SIZE = (256, 192)
 LOGO_MAX_W = 200
 CARD_TARGET_H = 128
 TRAINER_TARGET_H = 64
-PLAYER_FRAME_W = 26
+PLAYER_FRAME_W = 16
 PLAYER_FRAME_H = 32
 TREE_TARGET_H = 44
 SHOP_TARGET_W = 96
@@ -240,19 +241,23 @@ def write_trainer():
     print(f"Wrote {out_path} ({nw}x{nh})")
 
 
-PLAYER_DIR = os.path.join(ASSETS_DIR, "player")
-
-
 def load_cropped_sprite(path, target_w=PLAYER_FRAME_W, target_h=PLAYER_FRAME_H):
     img = Image.open(path).convert("RGBA")
     bbox = img.getbbox()
     if bbox:
         img = img.crop(bbox)
     cw, ch = img.size
-    scale = min(target_w / cw, target_h / ch)
+    # Allow slight extra width for side-facing bike sprites so the head stays consistent
+    scale = min((target_w + 4) / cw, target_h / ch)
     nw = max(1, int(round(cw * scale)))
     nh = max(1, int(round(ch * scale)))
-    img = img.resize((nw, nh), Image.NEAREST)
+    # LANCZOS keeps eyes and outlines clean when downscaling, then snap alpha crisp
+    img = img.resize((nw, nh), Image.LANCZOS)
+    pixels = img.load()
+    for y in range(nh):
+        for x in range(nw):
+            r, g, b, a = pixels[x, y]
+            pixels[x, y] = (r, g, b, 255 if a >= 128 else 0)
 
     canvas = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
     ox = (target_w - nw) // 2
@@ -330,8 +335,9 @@ def write_player():
             f.write("    },\n")
         f.write("};\n\n#endif\n")
 
-    print(f"Wrote {out_path} ({len(all_arrays)} sprites loaded from assets/player/)")
-    
+    print(f"Wrote {out_path} ({len(all_arrays)} sprites loaded from assets/player/ at {PLAYER_FRAME_W}x{PLAYER_FRAME_H})")
+
+
 def write_tree():
     path = find_image(ASSETS_DIR, "tree")
     if not path:
