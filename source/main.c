@@ -265,18 +265,32 @@ static void draw_title(u16* fb, u16* sub_fb, int title_card, u16 outer, u16 gold
 
 static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, int day_of_week, int time_of_day, u16 outer, u16 gold, u16 white) {
     u16 navy     = RGB15(3, 6, 12)   | BIT(15);
-    u16 box_bg   = RGB15(6, 10, 18)  | BIT(15);
-    u16 card_bg  = RGB15(24, 24, 26) | BIT(15);
-    u16 header_r = RGB15(24, 5, 5)   | BIT(15);
+    u16 navy_alt = RGB15(4, 7, 14)   | BIT(15);
+    u16 box_bg   = RGB15(7, 12, 22)  | BIT(15);
+    u16 box_hi   = RGB15(10, 17, 30) | BIT(15);
+    u16 shadow   = RGB15(1, 3, 6)    | BIT(15);
+    u16 card_bg  = RGB15(25, 25, 27) | BIT(15);
+    u16 card_ln  = RGB15(22, 22, 25) | BIT(15);
+    u16 header_r = RGB15(25, 5, 5)   | BIT(15);
+    u16 dark_r   = RGB15(16, 3, 3)   | BIT(15);
     u16 dark_txt = RGB15(4, 5, 8)    | BIT(15);
-    u16 portrait = RGB15(10, 18, 24) | BIT(15);
+    u16 port_top = RGB15(13, 21, 28) | BIT(15);
+    u16 port_bot = RGB15(9, 16, 22)  | BIT(15);
 
-    // --- TOP SCREEN: SKY + MENU OPTIONS ---
-    for (int i = 0; i < 256 * 192; i++) {
-        fb[i] = bg_data[i];
+    // --- TOP SCREEN: PLAIN NAVY + UPGRADED BUTTONS ---
+    for (int y = 0; y < 192; y++) {
+        u16 row_col = (y & 3) == 0 ? navy_alt : navy;
+        for (int x = 0; x < 256; x++) {
+            fb[y * 256 + x] = row_col;
+        }
     }
     draw_border(fb, outer, gold);
-    draw_text_centered(fb, "MAIN MENU", 16, 2, gold, outer);
+
+    // Header pill
+    fill_rect(fb, 54, 14, 148, 22, shadow);
+    fill_rect(fb, 52, 12, 148, 22, box_bg);
+    draw_rect_outline(fb, 52, 12, 148, 22, 1, gold);
+    draw_text_centered(fb, "MAIN MENU", 18, 2, gold, outer);
 
     const char* labels[3] = {
         "START GAME",
@@ -285,13 +299,27 @@ static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, int day_of_week, int t
     };
 
     for (int i = 0; i < 3; i++) {
-        int bx = 44;
-        int by = 46 + i * 38;
-        int bw = 168;
+        int bx = 42;
+        int by = 48 + i * 38;
+        int bw = 172;
         int bh = 28;
-        fill_rect(fb, bx, by, bw, bh, box_bg);
-        if (i == menu_idx) {
+        int sel = (i == menu_idx);
+
+        // Drop shadow
+        fill_rect(fb, bx + 2, by + 2, bw, bh, shadow);
+        // Button body
+        fill_rect(fb, bx, by, bw, bh, sel ? box_hi : box_bg);
+        // Top highlight bevel line
+        for (int x = bx + 1; x < bx + bw - 1; x++) {
+            put_px(fb, x, by + 1, sel ? gold : RGB15(12, 19, 31) | BIT(15));
+        }
+
+        if (sel) {
             draw_rect_outline(fb, bx - 1, by - 1, bw + 2, bh + 2, 2, gold);
+            // Tiny left arrow indicator
+            fill_rect(fb, bx + 8,  by + 10, 2, 8, gold);
+            fill_rect(fb, bx + 10, by + 11, 2, 6, gold);
+            fill_rect(fb, bx + 12, by + 12, 2, 4, gold);
             draw_text_centered(fb, labels[i], by + 9, 2, gold, outer);
         } else {
             draw_rect_outline(fb, bx, by, bw, bh, 1, outer);
@@ -301,26 +329,41 @@ static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, int day_of_week, int t
 
     draw_text_centered(fb, "A SELECT   B BACK", 168, 1, white, outer);
 
-    // --- BOTTOM SCREEN: TRAINER ID CARD ---
+    // --- BOTTOM SCREEN: UPGRADED TRAINER ID CARD ---
     fill_screen(sub_fb, navy);
     draw_border(sub_fb, outer, gold);
 
+    // Card drop shadow + body
+    fill_rect(sub_fb, 18, 22, 224, 152, shadow);
     fill_rect(sub_fb, 16, 20, 224, 152, card_bg);
+    // Subtle card paper lines
+    for (int y = 50; y < 140; y += 18) {
+        for (int x = 24; x < 160; x++) {
+            put_px(sub_fb, x, y, card_ln);
+        }
+    }
     draw_rect_outline(sub_fb, 16, 20, 224, 152, 2, gold);
 
-    fill_rect(sub_fb, 18, 22, 220, 24, header_r);
-    draw_text(sub_fb, "TRAINER ID", 28, 30, 2, white);
+    // Red top banner + darker bottom stripe
+    fill_rect(sub_fb, 18, 22, 220, 20, header_r);
+    fill_rect(sub_fb, 18, 42, 220, 4,  dark_r);
+    draw_text(sub_fb, "TRAINER ID", 28, 28, 2, white);
 
-    draw_text(sub_fb, "NAME  PLAYER", 28, 58, 1, dark_txt);
-    draw_text(sub_fb, "TOWN  KANTO",  28, 76, 1, dark_txt);
-    draw_text(sub_fb, "DAY",          28, 94, 1, dark_txt);
-    draw_text(sub_fb, DAY_NAMES[day_of_week], 60, 94, 1, header_r);
-    draw_text(sub_fb, TIME_NAMES[time_of_day], 88, 94, 1, dark_txt);
-    draw_text(sub_fb, "SAT WINS  O",  28, 114, 1, dark_txt);
-    draw_text(sub_fb, "TROPHIES  O",  28, 132, 1, dark_txt);
+    // Info lines
+    draw_text(sub_fb, "NAME  PLAYER", 28, 56, 1, dark_txt);
+    draw_text(sub_fb, "TOWN  KANTO",  28, 74, 1, dark_txt);
+    draw_text(sub_fb, "DAY",          28, 92, 1, dark_txt);
+    draw_text(sub_fb, DAY_NAMES[day_of_week], 60, 92, 1, header_r);
+    draw_text(sub_fb, TIME_NAMES[time_of_day], 88, 92, 1, dark_txt);
+    draw_text(sub_fb, "SAT WINS  O",  28, 110, 1, dark_txt);
+    draw_text(sub_fb, "TROPHIES  O",  28, 128, 1, dark_txt);
 
-    fill_rect(sub_fb, 166, 56, 62, 74, portrait);
+    // Two-tone portrait box
+    fill_rect(sub_fb, 166, 56, 62, 37, port_top);
+    fill_rect(sub_fb, 166, 93, 62, 37, port_bot);
     draw_rect_outline(sub_fb, 166, 56, 62, 74, 2, outer);
+    draw_rect_outline(sub_fb, 168, 58, 58, 70, 1, white);
+
     int px = 179;
     int py = 68;
     u16 red   = RGB15(28, 4, 4)   | BIT(15);
@@ -345,8 +388,10 @@ static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, int day_of_week, int t
     fill_rect(sub_fb, px + 6,  py + 45, 9,  6,  shoes);
     fill_rect(sub_fb, px + 21, py + 45, 9,  6,  shoes);
 
+    // Bottom bar with gold emblem
     fill_rect(sub_fb, 28, 152, 200, 6, outer);
-    draw_text_centered(sub_fb, "TCG LEAGUE PASS", 142, 1, outer, card_bg);
+    fill_rect(sub_fb, 122, 151, 12, 8, gold);
+    draw_text_centered(sub_fb, "TCG LEAGUE PASS", 141, 1, outer, card_bg);
 }
 
 static void draw_binder_preview(u16* fb, int cursor, u16 outer, u16 gold, u16 white) {
