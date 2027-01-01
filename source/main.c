@@ -121,7 +121,6 @@ static void draw_border(u16* fb, u16 outer, u16 gold) {
     }
 }
 
-// --- DAY / TIME SYSTEM ---
 static const char* DAY_NAMES[7]  = { "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN" };
 static const char* TIME_NAMES[3] = { "MORNING", "NOON", "NIGHT" };
 
@@ -134,7 +133,6 @@ static void advance_time(int* day_of_week, int* time_of_day, int* actions_left) 
     }
 }
 
-// Persona 5-style angled top-left calendar badge
 static void draw_p5_hud(u16* fb, int day_of_week, int time_of_day, int actions_left) {
     u16 black    = RGB15(1, 1, 2)    | BIT(15);
     u16 white    = RGB15(31, 31, 31) | BIT(15);
@@ -167,8 +165,6 @@ static void draw_p5_hud(u16* fb, int day_of_week, int time_of_day, int actions_l
         fill_rect(fb, px + 1, py + 1, 8, 4, pip_col);
     }
 }
-
-// --- TITLE SCREEN HELPERS ---
 static const int BOB_OFFSETS[16] = {
     -4, -4, -3, -2, -1, 0, 1, 2,
      3,  3,  2,  1,  0, -1, -2, -3
@@ -267,33 +263,20 @@ static void draw_title(u16* fb, u16* sub_fb, int title_card, u16 outer, u16 gold
     draw_card_bob(sub_fb, title_card, BOB_OFFSETS[0], shadow_col);
 }
 
-// --- MAIN MENU ---
-static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, u16 outer, u16 gold, u16 white) {
-    u16 navy     = RGB15(3, 6, 12)  | BIT(15);
-    u16 box_bg   = RGB15(6, 10, 18) | BIT(15);
+static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, int day_of_week, int time_of_day, u16 outer, u16 gold, u16 white) {
+    u16 navy     = RGB15(3, 6, 12)   | BIT(15);
+    u16 box_bg   = RGB15(6, 10, 18)  | BIT(15);
+    u16 card_bg  = RGB15(24, 24, 26) | BIT(15);
+    u16 header_r = RGB15(24, 5, 5)   | BIT(15);
+    u16 dark_txt = RGB15(4, 5, 8)    | BIT(15);
+    u16 portrait = RGB15(10, 18, 24) | BIT(15);
 
+    // --- TOP SCREEN: SKY + MENU OPTIONS ---
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
     }
     draw_border(fb, outer, gold);
-
-    int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
-    int startX = (256 - LOGO_W) / 2;
-    int startY = 28;
-    for (int y = 0; y < LOGO_H; y++) {
-        for (int x = 0; x < LOGO_W; x++) {
-            int idx = y * LOGO_W + x;
-            if (idx >= logo_total) break;
-            u16 color = logo_data[idx];
-            if (color != 0) {
-                put_px(fb, startX + x, startY + y, color);
-            }
-        }
-    }
-
-    fill_screen(sub_fb, navy);
-    draw_border(sub_fb, outer, gold);
-    draw_text_centered(sub_fb, "MAIN MENU", 18, 2, gold, outer);
+    draw_text_centered(fb, "MAIN MENU", 16, 2, gold, outer);
 
     const char* labels[3] = {
         "START GAME",
@@ -303,23 +286,69 @@ static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, u16 outer, u16 gold, u
 
     for (int i = 0; i < 3; i++) {
         int bx = 44;
-        int by = 52 + i * 38;
+        int by = 46 + i * 38;
         int bw = 168;
         int bh = 28;
-        fill_rect(sub_fb, bx, by, bw, bh, box_bg);
+        fill_rect(fb, bx, by, bw, bh, box_bg);
         if (i == menu_idx) {
-            draw_rect_outline(sub_fb, bx - 1, by - 1, bw + 2, bh + 2, 2, gold);
-            draw_text_centered(sub_fb, labels[i], by + 9, 2, gold, outer);
+            draw_rect_outline(fb, bx - 1, by - 1, bw + 2, bh + 2, 2, gold);
+            draw_text_centered(fb, labels[i], by + 9, 2, gold, outer);
         } else {
-            draw_rect_outline(sub_fb, bx, by, bw, bh, 1, outer);
-            draw_text_centered(sub_fb, labels[i], by + 9, 2, white, outer);
+            draw_rect_outline(fb, bx, by, bw, bh, 1, outer);
+            draw_text_centered(fb, labels[i], by + 9, 2, white, outer);
         }
     }
 
-    draw_text_centered(sub_fb, "A SELECT   B BACK", 172, 1, white, outer);
+    draw_text_centered(fb, "A SELECT   B BACK", 168, 1, white, outer);
+
+    // --- BOTTOM SCREEN: TRAINER ID CARD ---
+    fill_screen(sub_fb, navy);
+    draw_border(sub_fb, outer, gold);
+
+    fill_rect(sub_fb, 16, 20, 224, 152, card_bg);
+    draw_rect_outline(sub_fb, 16, 20, 224, 152, 2, gold);
+
+    fill_rect(sub_fb, 18, 22, 220, 24, header_r);
+    draw_text(sub_fb, "TRAINER ID", 28, 30, 2, white);
+
+    draw_text(sub_fb, "NAME  PLAYER", 28, 58, 1, dark_txt);
+    draw_text(sub_fb, "TOWN  KANTO",  28, 76, 1, dark_txt);
+    draw_text(sub_fb, "DAY",          28, 94, 1, dark_txt);
+    draw_text(sub_fb, DAY_NAMES[day_of_week], 60, 94, 1, header_r);
+    draw_text(sub_fb, TIME_NAMES[time_of_day], 88, 94, 1, dark_txt);
+    draw_text(sub_fb, "SAT WINS  O",  28, 114, 1, dark_txt);
+    draw_text(sub_fb, "TROPHIES  O",  28, 132, 1, dark_txt);
+
+    fill_rect(sub_fb, 166, 56, 62, 74, portrait);
+    draw_rect_outline(sub_fb, 166, 56, 62, 74, 2, outer);
+    int px = 179;
+    int py = 68;
+    u16 red   = RGB15(28, 4, 4)   | BIT(15);
+    u16 skin  = RGB15(30, 22, 16) | BIT(15);
+    u16 hair  = RGB15(5, 4, 3)    | BIT(15);
+    u16 blue  = RGB15(5, 10, 26)  | BIT(15);
+    u16 shoes = RGB15(8, 5, 3)    | BIT(15);
+    fill_rect(sub_fb, px + 6,  py + 0,  24, 9,  red);
+    fill_rect(sub_fb, px + 3,  py + 9,  30, 6,  red);
+    fill_rect(sub_fb, px + 12, py + 6,  12, 3,  white);
+    fill_rect(sub_fb, px + 6,  py + 15, 24, 12, skin);
+    fill_rect(sub_fb, px + 3,  py + 15, 3,  9,  hair);
+    fill_rect(sub_fb, px + 30, py + 15, 3,  9,  hair);
+    fill_rect(sub_fb, px + 12, py + 21, 3,  3,  hair);
+    fill_rect(sub_fb, px + 21, py + 21, 3,  3,  hair);
+    fill_rect(sub_fb, px + 6,  py + 27, 24, 12, red);
+    fill_rect(sub_fb, px + 15, py + 27, 6,  12, white);
+    fill_rect(sub_fb, px + 3,  py + 27, 3,  9,  skin);
+    fill_rect(sub_fb, px + 30, py + 27, 3,  9,  skin);
+    fill_rect(sub_fb, px + 9,  py + 39, 6,  6,  blue);
+    fill_rect(sub_fb, px + 21, py + 39, 6,  6,  blue);
+    fill_rect(sub_fb, px + 6,  py + 45, 9,  6,  shoes);
+    fill_rect(sub_fb, px + 21, py + 45, 9,  6,  shoes);
+
+    fill_rect(sub_fb, 28, 152, 200, 6, outer);
+    draw_text_centered(sub_fb, "TCG LEAGUE PASS", 142, 1, outer, card_bg);
 }
 
-// --- CARD BINDER ---
 static void draw_binder_preview(u16* fb, int cursor, u16 outer, u16 gold, u16 white) {
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
@@ -387,7 +416,6 @@ static void draw_binder_grid(u16* sub_fb, int cursor, u16 outer, u16 gold, u16 w
     }
 }
 
-// --- FLAT OVERWORLD WITH TIME-OF-DAY TINT ---
 static inline u16 get_grass_pixel(int x, int y, int time_of_day) {
     u16 grass_a, grass_b, grass_c;
     if (time_of_day == 0) {
@@ -471,18 +499,15 @@ static void draw_world_ui(u16* sub_fb, int day_of_week, u16 outer, u16 gold, u16
     draw_text_centered(sub_fb, "X NAP SKIP TIME", 118, 1, white, outer);
     draw_text_centered(sub_fb, "B BACK TO MENU", 148, 1, white, outer);
 }
-
 int main(void) {
     irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
     lcdMainOnTop();
 
-    // --- TOP SCREEN ---
     videoSetMode(MODE_FB0);
     vramSetBankA(VRAM_A_LCD);
     u16* fb = VRAM_A;
 
-    // --- BOTTOM SCREEN ---
     videoSetModeSub(MODE_5_2D | DISPLAY_BG2_ACTIVE);
     vramSetBankC(VRAM_C_SUB_BG);
     REG_BG2CNT_SUB = BG_BMP16_256x256 | BG_BMP_BASE(0);
@@ -529,7 +554,7 @@ int main(void) {
             if (down != 0) {
                 state = 1;
                 menu_idx = 0;
-                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
+                draw_menu(fb, sub_fb, menu_idx, day_of_week, time_of_day, outer, gold, white);
                 continue;
             }
 
@@ -566,7 +591,7 @@ int main(void) {
             }
 
             if (moved) {
-                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
+                draw_menu(fb, sub_fb, menu_idx, day_of_week, time_of_day, outer, gold, white);
             } else if (down & KEY_A) {
                 if (menu_idx == 0) {
                     state = 3;
@@ -627,15 +652,15 @@ int main(void) {
             } else if (down & KEY_A) {
                 title_card = cursor;
                 state = 1;
-                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
+                draw_menu(fb, sub_fb, menu_idx, day_of_week, time_of_day, outer, gold, white);
             } else if (down & KEY_B) {
                 state = 1;
-                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
+                draw_menu(fb, sub_fb, menu_idx, day_of_week, time_of_day, outer, gold, white);
             }
         } else if (state == 3) {
             if (down & KEY_B) {
                 state = 1;
-                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
+                draw_menu(fb, sub_fb, menu_idx, day_of_week, time_of_day, outer, gold, white);
                 continue;
             }
 
