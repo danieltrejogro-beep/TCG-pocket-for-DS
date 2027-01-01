@@ -11,8 +11,8 @@ BG_SIZE = (256, 192)
 LOGO_MAX_W = 200
 CARD_TARGET_H = 128
 TRAINER_TARGET_H = 64
-PLAYER_FRAME_W = 16
-PLAYER_FRAME_H = 32
+PLAYER_FRAME_W = 36
+PLAYER_FRAME_H = 36
 TREE_TARGET_H = 44
 SHOP_TARGET_W = 96
 
@@ -241,17 +241,16 @@ def write_trainer():
     print(f"Wrote {out_path} ({nw}x{nh})")
 
 
-def load_cropped_sprite(path, target_w=PLAYER_FRAME_W, target_h=PLAYER_FRAME_H):
+def load_cropped_sprite(path, fit_w, fit_h, canvas_w=PLAYER_FRAME_W, canvas_h=PLAYER_FRAME_H):
     img = Image.open(path).convert("RGBA")
     bbox = img.getbbox()
     if bbox:
         img = img.crop(bbox)
     cw, ch = img.size
-    # Allow slight extra width for side-facing bike sprites so the head stays consistent
-    scale = min((target_w + 4) / cw, target_h / ch)
+    # Scale strictly to fit inside (fit_w, fit_h) with zero cropping
+    scale = min(fit_w / cw, fit_h / ch)
     nw = max(1, int(round(cw * scale)))
     nh = max(1, int(round(ch * scale)))
-    # LANCZOS keeps eyes and outlines clean when downscaling, then snap alpha crisp
     img = img.resize((nw, nh), Image.LANCZOS)
     pixels = img.load()
     for y in range(nh):
@@ -259,9 +258,9 @@ def load_cropped_sprite(path, target_w=PLAYER_FRAME_W, target_h=PLAYER_FRAME_H):
             r, g, b, a = pixels[x, y]
             pixels[x, y] = (r, g, b, 255 if a >= 128 else 0)
 
-    canvas = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
-    ox = (target_w - nw) // 2
-    oy = target_h - nh
+    canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+    ox = (canvas_w - nw) // 2
+    oy = canvas_h - nh
     canvas.paste(img, (ox, oy))
     return image_to_u16_list(canvas, allow_transparency=True)
 
@@ -281,6 +280,8 @@ def write_player():
 
     for m_idx, mode in enumerate(modes):
         mode_dir = os.path.join(PLAYER_DIR, mode)
+        # Force 16x32 for idle/walk/run, 36x36 for bike
+        fit_w, fit_h = (36, 36) if mode == "bike" else (16, 32)
         for d_idx, d_name in enumerate(dirs):
             names = []
             if os.path.isdir(mode_dir):
@@ -292,7 +293,7 @@ def write_player():
                 for fname in matches:
                     full_path = os.path.join(mode_dir, fname)
                     arr_name = f"pl_{mode}_{d_name}_{len(names)}"
-                    data = load_cropped_sprite(full_path)
+                    data = load_cropped_sprite(full_path, fit_w, fit_h, PLAYER_FRAME_W, PLAYER_FRAME_H)
                     all_arrays.append((arr_name, data))
                     names.append(arr_name)
             anim_meta[(m_idx, d_idx)] = names
@@ -335,7 +336,7 @@ def write_player():
             f.write("    },\n")
         f.write("};\n\n#endif\n")
 
-    print(f"Wrote {out_path} ({len(all_arrays)} sprites loaded from assets/player/ at {PLAYER_FRAME_W}x{PLAYER_FRAME_H})")
+    print(f"Wrote {out_path} ({len(all_arrays)} sprites loaded; canvas {PLAYER_FRAME_W}x{PLAYER_FRAME_H})")
 
 
 def write_tree():
