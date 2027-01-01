@@ -254,7 +254,6 @@ def find_segments(mask, min_size=4):
         segs.append((start, len(mask)))
     return segs
 
-
 def write_player():
     path = find_image(ASSETS_DIR, "player_sheet")
     if not path:
@@ -268,13 +267,24 @@ def write_player():
     w, h = img.size
     pixels = img.load()
 
+    # Detect rows automatically by scanning for horizontal gaps
     row_has_px = [
         any(pixels[x, y][3] >= 128 for x in range(w))
         for y in range(h)
     ]
-    row_segs = find_segments(row_has_px, min_size=8)
+    row_segs = find_segments(row_has_px, min_size=12)
     if len(row_segs) != 4:
         row_segs = [(int(round(r * h / 4)), int(round((r + 1) * h / 4))) for r in range(4)]
+
+    # Detect columns automatically across the first row
+    y0_test, y1_test = row_segs[0]
+    col_has_px = [
+        any(pixels[x, y][3] >= 128 for y in range(y0_test, y1_test))
+        for x in range(w)
+    ]
+    detected_cols = len(find_segments(col_has_px, min_size=12))
+    num_cols = 6 if detected_cols >= 5 else 3
+    print(f"player_sheet.png size={w}x{h}, detected_cols={detected_cols}, using {len(row_segs)}x{num_cols}")
 
     frames = []
     for y0, y1 in row_segs:
@@ -282,9 +292,9 @@ def write_player():
             any(pixels[x, y][3] >= 128 for y in range(y0, y1))
             for x in range(w)
         ]
-        col_segs = find_segments(col_has_px, min_size=8)
-        if len(col_segs) != 3:
-            col_segs = [(int(round(c * w / 3)), int(round((c + 1) * w / 3))) for c in range(3)]
+        col_segs = find_segments(col_has_px, min_size=12)
+        if len(col_segs) != num_cols:
+            col_segs = [(int(round(c * w / num_cols)), int(round((c + 1) * w / num_cols))) for c in range(num_cols)]
 
         for x0, x1 in col_segs:
             cell = img.crop((x0, y0, x1, y1))
@@ -310,18 +320,17 @@ def write_player():
         f.write(f"#define PLAYER_W {PLAYER_FRAME_W}\n")
         f.write(f"#define PLAYER_H {PLAYER_FRAME_H}\n")
         f.write("#define PLAYER_DIRS 4\n")
-        f.write("#define PLAYER_FRAMES 3\n\n")
+        f.write(f"#define PLAYER_FRAMES {num_cols}\n\n")
         for i, data in enumerate(frames):
             f.write(f"static const u16 player_frame_{i}[{len(data)}] = {{\n")
             f.write(format_array(data))
             f.write("\n};\n\n")
-        f.write("static const u16* PLAYER_SPRITES[4][3] = {\n")
+        f.write(f"static const u16* PLAYER_SPRITES[4][{num_cols}] = {{\n")
         for r in range(4):
-            names = ", ".join(f"player_frame_{r * 3 + c}" for c in range(3))
+            names = ", ".join(f"player_frame_{r * num_cols + c}" for c in range(num_cols))
             f.write(f"    {{ {names} }},\n")
         f.write("};\n\n#endif\n")
-    print(f"Wrote {out_path} ({PLAYER_FRAME_W}x{PLAYER_FRAME_H}, 4x3)")
-
+    print(f"Wrote {out_path} ({PLAYER_FRAME_W}x{PLAYER_FRAME_H}, 4x{num_cols})")
 
 def write_tree():
     path = find_image(ASSETS_DIR, "tree")
