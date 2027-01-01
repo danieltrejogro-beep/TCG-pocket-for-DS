@@ -1,5 +1,6 @@
 #include "movement.h"
 #include "player.h"
+#include "world.h"
 
 static inline void m_put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
@@ -60,7 +61,7 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
             return 0;
         }
 
-        // Check world bounds before starting the 16px tile step
+        // Check world bounds & collisions before starting the 16px tile step
         int nx = p->x;
         int ny = p->y;
         if (p->dir == 2) nx -= 16;
@@ -68,7 +69,8 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         if (p->dir == 1) ny -= 16;
         if (p->dir == 0) ny += 16;
 
-        if (nx < 0 || nx > world_w - PLAYER_W || ny < 0 || ny > world_h - PLAYER_H) {
+        if (nx < 0 || nx > world_w - PLAYER_W || ny < 0 || ny > world_h - PLAYER_H ||
+            world_is_blocked(nx, ny)) {
             p->running = 0;
             return 0;
         }
