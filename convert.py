@@ -9,6 +9,7 @@ OUT_DIR = "source"
 BG_SIZE = (256, 192)
 LOGO_MAX_W = 200
 CARD_TARGET_H = 128
+TRAINER_TARGET_H = 64
 
 
 def rgb_to_ds_u16(r, g, b):
@@ -138,8 +139,6 @@ def write_logo():
         f.write(format_array(data))
         f.write("\n};\n\n#endif\n")
     print(f"Wrote {out_path} ({w}x{h})")
-
-
 def write_cards():
     cards = []
     if os.path.isdir(CARDS_DIR):
@@ -211,6 +210,32 @@ def write_card_back():
     print(f"Wrote {out_path} ({nw}x{nh})")
 
 
+def write_trainer():
+    path = find_image(ASSETS_DIR, "trainer")
+    if not path:
+        print("No assets/trainer found — skipping trainer.h")
+        return
+
+    raw = Image.open(path)
+    ow, oh = raw.size
+    scale = TRAINER_TARGET_H / oh
+    nw = max(1, int(round(ow * scale)))
+    nh = TRAINER_TARGET_H
+    img = load_with_clean_corners(path, (nw, nh))
+    data = image_to_u16_list(img, allow_transparency=True)
+
+    out_path = os.path.join(OUT_DIR, "trainer.h")
+    with open(out_path, "w") as f:
+        f.write("#ifndef TRAINER_HEADER_GUARD\n#define TRAINER_HEADER_GUARD\n\n")
+        f.write("#include <nds.h>\n\n")
+        f.write(f"#define TRAINER_W {nw}\n")
+        f.write(f"#define TRAINER_H {nh}\n\n")
+        f.write(f"static const u16 trainer_data[{len(data)}] = {{\n")
+        f.write(format_array(data))
+        f.write("\n};\n\n#endif\n")
+    print(f"Wrote {out_path} ({nw}x{nh})")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     write_bg()
@@ -218,8 +243,8 @@ def main():
     write_logo()
     write_cards()
     write_card_back()
+    write_trainer()
 
 
 if __name__ == "__main__":
     main()
-
