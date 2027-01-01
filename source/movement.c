@@ -174,7 +174,7 @@ void player_draw(u16* fb, const Player* p, int cam_x, int cam_y) {
     if (!sprite) return;
 
         int sx = p->x - cam_x + (16 - PLAYER_W) / 2;
-        int sy = p->y - cam_y + (16 - PLAYER_H) + 2;
+        int sy = p->y - cam_y + (16 - PLAYER_H) - 2;
 
     draw_player_shadow(fb, sx + (PLAYER_W / 2), sy + PLAYER_H - 2, 6, 2);
 
