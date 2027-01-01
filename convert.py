@@ -260,25 +260,25 @@ def write_player():
 
     # 0=down, 1=up, 2=left, 3=right
     dirs = ["down", "up", "left", "right"]
-    # 0=idle, 1=walk
-    modes = ["idle", "walk"]
+    # (folder_name, file_prefix)
+    modes = [("idle", "idle"), ("walking", "walk")]
 
     all_arrays = []
     anim_meta = {}  # (mode_idx, dir_idx) -> list of array names
 
-    for m_idx, mode in enumerate(modes):
-        mode_dir = os.path.join(PLAYER_DIR, mode)
+    for m_idx, (folder_name, prefix_name) in enumerate(modes):
+        mode_dir = os.path.join(PLAYER_DIR, folder_name)
         for d_idx, d_name in enumerate(dirs):
             names = []
             if os.path.isdir(mode_dir):
-                prefix = f"{mode}_{d_name}"
+                prefix = f"{prefix_name}_{d_name}"
                 matches = sorted(
                     f for f in os.listdir(mode_dir)
                     if f.lower().endswith(".png") and f.lower().startswith(prefix)
                 )
                 for fname in matches:
                     full_path = os.path.join(mode_dir, fname)
-                    arr_name = f"pl_{mode}_{d_name}_{len(names)}"
+                    arr_name = f"pl_{prefix_name}_{d_name}_{len(names)}"
                     data = load_cropped_sprite(full_path, PLAYER_FRAME_W, PLAYER_FRAME_H)
                     all_arrays.append((arr_name, data))
                     names.append(arr_name)
@@ -298,13 +298,13 @@ def write_player():
             f.write(format_array(data))
             f.write("\n};\n\n")
 
-        for m_idx, mode in enumerate(modes):
+        for m_idx, (_, prefix_name) in enumerate(modes):
             for d_idx, d_name in enumerate(dirs):
                 names = anim_meta[(m_idx, d_idx)]
                 if not names:
                     fallback = anim_meta[(0, d_idx)]
                     names = fallback if fallback else ["0"]
-                f.write(f"static const u16* pl_list_{mode}_{d_name}[] = {{ {', '.join(names)} }};\n")
+                f.write(f"static const u16* pl_list_{prefix_name}_{d_name}[] = {{ {', '.join(names)} }};\n")
         f.write("\n")
 
         f.write("typedef struct {\n")
@@ -313,17 +313,16 @@ def write_player():
         f.write("} PlayerAnim;\n\n")
 
         f.write("static const PlayerAnim PLAYER_ANIMS[PLAYER_MODES][PLAYER_DIRS] = {\n")
-        for m_idx, mode in enumerate(modes):
+        for m_idx, (_, prefix_name) in enumerate(modes):
             f.write("    {\n")
             for d_idx, d_name in enumerate(dirs):
                 names = anim_meta[(m_idx, d_idx)]
                 count = len(names) if names else max(1, len(anim_meta[(0, d_idx)]))
-                f.write(f"        {{ pl_list_{mode}_{d_name}, {count} }},\n")
+                f.write(f"        {{ pl_list_{prefix_name}_{d_name}, {count} }},\n")
             f.write("    },\n")
         f.write("};\n\n#endif\n")
 
     print(f"Wrote {out_path} ({len(all_arrays)} sprites loaded; canvas {PLAYER_FRAME_W}x{PLAYER_FRAME_H})")
-
 
 def write_tree():
     path = find_image(ASSETS_DIR, "tree")
