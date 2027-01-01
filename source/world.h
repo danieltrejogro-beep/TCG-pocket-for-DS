@@ -26,4 +26,6 @@ int  world_is_door(int px, int py);
 void world_draw_ground(u16* fb, int cam_x, int cam_y, int frame_tick);
 void world_draw_props(u16* fb, int cam_x, int cam_y, int door_open);
 
+void world_draw_overhang(u16* fb, int cam_x, int cam_y);
+
 #endif
