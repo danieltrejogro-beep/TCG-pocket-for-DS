@@ -12,9 +12,18 @@
 #define SHOP_TILE_X   16
 #define SHOP_TILE_Y   10
 
+// Fine pixel offsets so the shop's doorway/mat lands dead-center on a 16x16 tile
+#define SHOP_OFF_X    8
+#define SHOP_OFF_Y    2
+
+// Door tile coordinates (center of the welcome mat)
+#define SHOP_DOOR_TX  (SHOP_TILE_X + 4)
+#define SHOP_DOOR_TY  (SHOP_TILE_Y + 5)
+
 void world_init(void);
 int  world_is_blocked(int px, int py);
+int  world_is_door(int px, int py);
 void world_draw_ground(u16* fb, int cam_x, int cam_y, int frame_tick);
-void world_draw_props(u16* fb, int cam_x, int cam_y);
+void world_draw_props(u16* fb, int cam_x, int cam_y, int door_open);
 
 #endif
