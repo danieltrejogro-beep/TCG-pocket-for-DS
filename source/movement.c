@@ -29,6 +29,7 @@ void player_init(Player* p, int start_x, int start_y) {
 }
 
 int player_update(Player* p, u32 held, int world_w, int world_h) {
+    // If not currently mid-step, check D-Pad for a new 16px tile step
     if (!p->moving) {
         int want_dir = -1;
         if (held & KEY_LEFT)       want_dir = 2;
@@ -41,6 +42,7 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         int changed_dir = (p->dir != want_dir);
         p->dir = want_dir;
 
+        // Calculate next tile destination
         int nx = p->x;
         int ny = p->y;
         if (p->dir == 2) nx -= 16;
@@ -48,6 +50,7 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         if (p->dir == 1) ny -= 16;
         if (p->dir == 0) ny += 16;
 
+        // Clamp to outer world edges
         if (nx < 0 || nx > world_w - PLAYER_W || ny < 0 || ny > world_h - PLAYER_H) {
             return changed_dir ? 1 : 0;
         }
@@ -56,8 +59,8 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         p->step_px = 0;
     }
 
-    // 1.5 px/frame average: alternates 2px and 1px steps (~11 frames per 16px tile)
-    int step = (p->step_px % 3 == 0) ? 2 : 1;
+    // Crisp 2 px/frame (8 frames per 16x16 tile)
+    int step = 2;
     if (p->step_px + step > 16) step = 16 - p->step_px;
 
     if (p->dir == 2) p->x -= step;
@@ -67,6 +70,7 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
 
     p->step_px += step;
 
+    // Finished the 16px tile step: flip foot parity for the next step
     if (p->step_px >= 16) {
         p->step_px = 0;
         p->moving = 0;
