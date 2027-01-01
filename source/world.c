@@ -8,29 +8,30 @@
 // 1 = Dirt path / town plaza
 // 2 = Water (animated shimmer, blocked)
 // 3 = Sand / shoreline
-// 4 = Tree (drawn on top, blocked)
+// 4 = Tree (spaced apart so canopies don't overlap, blocked)
 // 5 = Flower patch / terrain detail
 // 6 = Tall grass
+// 7 = Classic Pokemon ledge / slight hill (blocks walking through)
 
 static u8 TOWN_MAP[WORLD_TILES_H][WORLD_TILES_W] = {
-    {4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4},
-    {4,4,4,0,0,0,4,4,4,0,0,0,0,0,0,0,0,0,4,4,4,4,4,4},
-    {4,4,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,4,4,4},
-    {4,0,0,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,4,4},
-    {4,0,0,6,0,0,5,0,0,0,1,1,1,1,1,1,0,0,5,0,0,0,4,4},
-    {4,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,3,2,2,4},
-    {4,4,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,3,2,2,2,4},
-    {4,4,0,5,1,1,1,0,0,0,1,1,1,1,0,0,1,1,3,3,2,2,2,4},
-    {4,0,0,0,1,1,0,0,5,0,1,1,1,0,0,0,1,1,0,3,2,2,4,4},
-    {4,0,3,3,1,1,0,0,0,0,1,1,0,0,6,6,1,1,0,0,3,4,4,4},
-    {4,3,2,2,3,1,1,0,0,1,1,1,0,0,6,6,1,0,0,5,0,0,4,4},
-    {4,2,2,2,2,3,1,1,1,1,1,0,0,0,0,0,1,0,0,0,0,0,4,4},
-    {4,2,2,2,2,2,3,1,1,1,0,0,5,0,0,0,1,1,0,0,6,0,4,4},
-    {4,4,2,2,2,3,3,0,1,1,0,0,0,0,0,0,0,1,1,0,6,4,4,4},
-    {4,4,4,3,3,0,0,0,1,1,0,0,4,0,0,5,0,1,1,0,0,4,4,4},
-    {4,4,4,0,0,0,5,0,1,1,1,0,4,4,0,0,0,0,1,0,4,4,4,4},
-    {4,4,4,4,0,0,0,0,0,1,1,0,0,4,4,0,0,0,0,4,4,4,4,4},
-    {4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4},
+    {4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0},
+    {0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4},
+    {4,0,0,0,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0},
+    {0,0,0,6,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,4,0},
+    {4,0,0,6,0,0,5,0,0,0,1,1,1,1,1,1,0,0,5,0,0,0,0,0},
+    {0,0,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,0,0,0,3,2,2,4},
+    {4,0,0,0,0,1,1,1,1,1,1,1,1,1,1,1,1,1,0,3,2,2,2,0},
+    {0,0,0,5,1,1,1,0,0,0,1,1,1,1,0,0,1,1,3,3,2,2,2,4},
+    {4,0,0,0,1,1,7,7,7,0,1,1,1,7,7,7,1,1,0,3,2,2,0,0},
+    {0,0,3,3,1,1,0,0,0,0,1,1,0,0,6,6,1,1,0,0,3,0,4,0},
+    {4,3,2,2,3,1,1,0,0,1,1,1,0,0,6,6,1,0,0,5,0,0,0,0},
+    {0,2,2,2,2,3,1,1,1,1,1,0,0,0,0,0,1,0,0,0,0,0,4,0},
+    {4,2,2,2,2,2,3,1,1,1,0,0,5,0,0,0,1,1,0,0,6,0,0,0},
+    {0,0,2,2,2,3,3,0,1,1,0,0,0,0,0,0,0,1,1,0,6,0,4,0},
+    {4,0,0,3,3,0,0,0,1,1,7,7,7,7,0,5,0,1,1,0,0,0,0,0},
+    {0,0,0,0,0,0,5,0,1,1,1,0,0,0,0,0,0,0,1,0,0,0,4,0},
+    {4,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0},
+    {0,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0,4,0},
 };
 
 static inline void w_put_px(u16* fb, int x, int y, u16 c) {
@@ -44,7 +45,6 @@ void world_init(void) {
 }
 
 int world_is_blocked(int px, int py) {
-    // Use the player's feet (bottom center 16x16 box) for collision
     int foot_x = px + (PLAYER_W / 2);
     int foot_y = py + PLAYER_H - 6;
 
@@ -55,13 +55,13 @@ int world_is_blocked(int px, int py) {
         return 1;
     }
 
-    // 1. Water and trees block movement
+    // 1. Water, trees, and ledge hills block movement
     u8 tile = TOWN_MAP[ty][tx];
-    if (tile == 2 || tile == 4) {
+    if (tile == 2 || tile == 4 || tile == 7) {
         return 1;
     }
 
-    // 2. Shop footprint collision (leaves bottom-center front door slightly walkable or flush)
+    // 2. Shop footprint collision
     int shop_px = SHOP_TILE_X * TILE_SIZE;
     int shop_py = SHOP_TILE_Y * TILE_SIZE;
     int shop_left   = shop_px + 8;
@@ -78,16 +78,22 @@ int world_is_blocked(int px, int py) {
 }
 
 static void draw_tile(u16* fb, int sx, int sy, u8 tile, int frame_tick) {
-    u16 grass_base   = RGB15(9, 20, 9)  | BIT(15);
-    u16 grass_light  = RGB15(12, 23, 10)| BIT(15);
-    u16 path_base    = RGB15(24, 21, 14)| BIT(15);
-    u16 path_edge    = RGB15(21, 18, 12)| BIT(15);
-    u16 sand_base    = RGB15(27, 24, 16)| BIT(15);
-    u16 water_deep   = RGB15(6, 13, 25) | BIT(15);
-    u16 water_shine  = RGB15(14, 22, 30)| BIT(15);
-    u16 flower_red   = RGB15(29, 9, 9)  | BIT(15);
-    u16 flower_yel   = RGB15(30, 27, 8) | BIT(15);
-    u16 tall_dark    = RGB15(6, 15, 6)  | BIT(15);
+    u16 grass_base   = RGB15(9, 20, 9)   | BIT(15);
+    u16 grass_light  = RGB15(12, 23, 10) | BIT(15);
+    u16 path_base    = RGB15(24, 21, 14) | BIT(15);
+    u16 path_edge    = RGB15(21, 18, 12) | BIT(15);
+    u16 sand_base    = RGB15(27, 24, 16) | BIT(15);
+    u16 water_deep   = RGB15(6, 13, 25)  | BIT(15);
+    u16 water_shine  = RGB15(14, 22, 30) | BIT(15);
+    u16 flower_red   = RGB15(29, 9, 9)   | BIT(15);
+    u16 flower_yel   = RGB15(30, 27, 8)  | BIT(15);
+    u16 tall_dark    = RGB15(6, 15, 6)   | BIT(15);
+
+    // Classic Pokemon hill/ledge colors
+    u16 ledge_top    = RGB15(14, 25, 11) | BIT(15);
+    u16 ledge_face   = RGB15(16, 11, 7)  | BIT(15);
+    u16 ledge_dark   = RGB15(11, 7, 4)   | BIT(15);
+    u16 ledge_shadow = RGB15(6, 13, 6)   | BIT(15);
 
     int wave = (frame_tick / 16) % 2;
 
@@ -118,6 +124,19 @@ static void draw_tile(u16* fb, int sx, int sy, u8 tile, int frame_tick) {
                 if ((y % 4 == 1 && (x == 3 || x == 8 || x == 13)) ||
                     (y % 4 == 2 && (x == 2 || x == 4 || x == 7 || x == 9 || x == 12 || x == 14))) {
                     c = tall_dark;
+                }
+            } else if (tile == 7) {
+                // Raised cliff / hill ledge
+                if (y < 4) {
+                    c = ledge_top;
+                } else if (y == 4 || y == 5) {
+                    c = ledge_dark;
+                } else if (y < 12) {
+                    c = ((x + y) % 5 == 0) ? ledge_dark : ledge_face;
+                } else if (y == 12 || y == 13) {
+                    c = ledge_shadow;
+                } else {
+                    c = grass_base;
                 }
             }
 
