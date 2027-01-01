@@ -24,12 +24,15 @@ void player_init(Player* p, int start_x, int start_y) {
     p->y = (start_y / 16) * 16;
     p->dir = 0;
     p->moving = 0;
+    p->running = 0;
     p->step_px = 0;
     p->step_parity = 0;
+    p->turn_delay = 0;
 }
 
 int player_update(Player* p, u32 held, int world_w, int world_h) {
-    // If not currently mid-step, check D-Pad for a new 16px tile step
+    int want_run = (held & KEY_B) ? 1 : 0;
+
     if (!p->moving) {
         int want_dir = -1;
         if (held & KEY_LEFT)       want_dir = 2;
@@ -37,12 +40,27 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         else if (held & KEY_UP)    want_dir = 1;
         else if (held & KEY_DOWN)  want_dir = 0;
 
-        if (want_dir == -1) return 0;
+        if (want_dir == -1) {
+            p->running = 0;
+            p->turn_delay = 0;
+            return 0;
+        }
 
-        int changed_dir = (p->dir != want_dir);
-        p->dir = want_dir;
+        // Quick tap on a new direction: turn in place first, wait 6 frames before stepping
+        if (p->dir != want_dir) {
+            p->dir = want_dir;
+            p->turn_delay = 6;
+            p->running = want_run;
+            return 1;
+        }
 
-        // Calculate next tile destination
+        // Still inside the tap-to-turn buffer: wait until held longer
+        if (p->turn_delay > 0) {
+            p->turn_delay--;
+            return 0;
+        }
+
+        // Check world bounds before starting the 16px tile step
         int nx = p->x;
         int ny = p->y;
         if (p->dir == 2) nx -= 16;
@@ -50,17 +68,21 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         if (p->dir == 1) ny -= 16;
         if (p->dir == 0) ny += 16;
 
-        // Clamp to outer world edges
         if (nx < 0 || nx > world_w - PLAYER_W || ny < 0 || ny > world_h - PLAYER_H) {
-            return changed_dir ? 1 : 0;
+            p->running = 0;
+            return 0;
         }
 
         p->moving = 1;
+        p->running = want_run;
         p->step_px = 0;
+    } else {
+        // Pick up B immediately mid-step
+        p->running = want_run;
     }
 
-    // Crisp 2 px/frame (8 frames per 16x16 tile)
-    int step = 2;
+    // Walk = 2 px/frame (8 frames/tile), Run (hold B) = 4 px/frame (4 frames/tile)
+    int step = p->running ? 4 : 2;
     if (p->step_px + step > 16) step = 16 - p->step_px;
 
     if (p->dir == 2) p->x -= step;
@@ -70,7 +92,6 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
 
     p->step_px += step;
 
-    // Finished the 16px tile step: flip foot parity for the next step
     if (p->step_px >= 16) {
         p->step_px = 0;
         p->moving = 0;
@@ -95,25 +116,28 @@ void player_draw(u16* fb, const Player* p, int cam_x, int cam_y) {
     int dir = p->dir;
     if (dir < 0 || dir >= PLAYER_DIRS) dir = 0;
 
-    int anim_idx = 0; // default: idle
+    int anim_idx = 0; // 0=idle, 1=walk, 2=run
     int frame = 0;
     int bob_y = 0;
 
     if (p->moving) {
-        // First half of the 16px tile step shows the stride; second half returns to idle
-        if (p->step_px < 9) {
-            anim_idx = 1; // walk
-            int count = PLAYER_ANIMS[1][dir].count;
-            if (p->step_parity == 0) {
-                frame = 0; // left foot
-            } else {
-                frame = (count > 2) ? 2 : ((count > 1) ? 1 : 0); // right foot
-            }
-            bob_y = 1; // subtle 1px weight dip like Emerald
+        if (p->running) {
+            anim_idx = 2; // run (4 frames across the 16px tile)
+            int count = PLAYER_ANIMS[2][dir].count;
+            frame = (p->step_px / 4) % (count > 0 ? count : 1);
+            bob_y = (frame == 0 || frame == 2) ? 1 : 0;
         } else {
-            anim_idx = 0; // idle passing frame
-            frame = 0;
-            bob_y = 0;
+            // Walk: first half shows stride, second half returns to idle
+            if (p->step_px < 9) {
+                anim_idx = 1;
+                int count = PLAYER_ANIMS[1][dir].count;
+                frame = (p->step_parity == 0) ? 0 : ((count > 2) ? 2 : ((count > 1) ? 1 : 0));
+                bob_y = 1;
+            } else {
+                anim_idx = 0;
+                frame = 0;
+                bob_y = 0;
+            }
         }
     }
 
@@ -125,7 +149,6 @@ void player_draw(u16* fb, const Player* p, int cam_x, int cam_y) {
     int sx = p->x - cam_x;
     int sy = p->y - cam_y;
 
-    // Ground shadow stays flat on the road while the sprite bobs 1px
     draw_player_shadow(fb, sx + (PLAYER_W / 2), sy + PLAYER_H - 2, 6, 2);
 
     for (int y = 0; y < PLAYER_H; y++) {
