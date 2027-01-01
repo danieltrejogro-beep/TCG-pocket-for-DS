@@ -264,8 +264,6 @@ def load_cropped_sprite(path, fit_w, fit_h, canvas_w=PLAYER_FRAME_W, canvas_h=PL
     canvas.paste(img, (ox, oy))
     return image_to_u16_list(canvas, allow_transparency=True)
 
-
-def write_player():
 def write_player():
     if not os.path.isdir(PLAYER_DIR):
         print("No assets/player folder found — skipping player.h")
