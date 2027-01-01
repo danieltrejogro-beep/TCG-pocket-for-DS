@@ -26,17 +26,17 @@ void player_set_bike(Player* p, int equipped) {
 
 int player_update(Player* p, u32 held, int world_w, int world_h) {
     int speed = 2;
-    int step_limit = 8; // Tuned to match 2px/frame so feet don't outpace movement
+    int step_limit = 8;
     MoveMode active = MOVE_WALK;
 
     if (p->bike_equipped) {
         active = MOVE_BIKE;
         speed = 5;
-        step_limit = 5;
+        step_limit = 6;
     } else if (held & KEY_B) {
         active = MOVE_RUN;
         speed = 4;
-        step_limit = 6;
+        step_limit = 5;
     }
 
     int dx = 0;
@@ -46,6 +46,8 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
     else if (held & KEY_RIGHT) { dx =  speed; p->dir = 3; }
     else if (held & KEY_UP)    { dy = -speed; p->dir = 1; }
     else if (held & KEY_DOWN)  { dy =  speed; p->dir = 0; }
+
+    p->mode = active;
 
     if (dx != 0 || dy != 0) {
         p->x += dx;
@@ -57,20 +59,19 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         if (p->y < 0) p->y = 0;
         if (p->y > world_h - PLAYER_H) p->y = world_h - PLAYER_H;
 
+        int anim_idx = (active == MOVE_BIKE) ? 3 : ((active == MOVE_RUN) ? 2 : 1);
+        int count = PLAYER_ANIMS[anim_idx][p->dir].count;
+        if (count <= 0) count = 1;
+
         p->step_tick++;
         if (p->step_tick >= step_limit) {
             p->step_tick = 0;
-            if ((active == MOVE_RUN || active == MOVE_BIKE) && PLAYER_FRAMES >= 6) {
-                if (p->step_frame < 3 || p->step_frame >= 5) p->step_frame = 3;
-                else p->step_frame++;
-            } else {
-                p->step_frame = (p->step_frame == 1) ? 2 : 1;
-            }
+            p->step_frame = (p->step_frame + 1) % count;
         }
         return 1;
     }
 
-    if (p->step_frame != 0) {
+    if (p->step_frame != 0 || p->step_tick != 0) {
         p->step_frame = 0;
         p->step_tick = 0;
         return 1;
@@ -92,13 +93,23 @@ void player_get_camera(const Player* p, int world_w, int world_h, int* cam_x, in
 
 void player_draw(u16* fb, const Player* p, int cam_x, int cam_y) {
     int dir = p->dir;
-    int frame = p->step_frame;
     if (dir < 0 || dir >= PLAYER_DIRS) dir = 0;
-    if (frame < 0 || frame >= PLAYER_FRAMES) frame = 0;
+
+    int is_moving = (p->step_tick != 0 || p->step_frame != 0);
+    int anim_idx = 0; // idle
+    if (p->bike_equipped) {
+        anim_idx = 3; // bike
+    } else if (is_moving) {
+        anim_idx = (p->mode == MOVE_RUN) ? 2 : 1; // run or walk
+    }
+
+    int count = PLAYER_ANIMS[anim_idx][dir].count;
+    int frame = (count > 0) ? (p->step_frame % count) : 0;
+    const u16* sprite = PLAYER_ANIMS[anim_idx][dir].frames[frame];
+    if (!sprite) return;
 
     int sx = p->x - cam_x;
     int sy = p->y - cam_y;
-    const u16* sprite = PLAYER_SPRITES[dir][frame];
 
     for (int y = 0; y < PLAYER_H; y++) {
         for (int x = 0; x < PLAYER_W; x++) {
