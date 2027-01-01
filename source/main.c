@@ -121,6 +121,53 @@ static void draw_border(u16* fb, u16 outer, u16 gold) {
     }
 }
 
+// --- DAY / TIME SYSTEM ---
+static const char* DAY_NAMES[7]  = { "MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN" };
+static const char* TIME_NAMES[3] = { "MORNING", "NOON", "NIGHT" };
+
+static void advance_time(int* day_of_week, int* time_of_day, int* actions_left) {
+    *actions_left = 3;
+    (*time_of_day)++;
+    if (*time_of_day >= 3) {
+        *time_of_day = 0;
+        *day_of_week = (*day_of_week + 1) % 7;
+    }
+}
+
+// Persona 5-style angled top-left calendar badge
+static void draw_p5_hud(u16* fb, int day_of_week, int time_of_day, int actions_left) {
+    u16 black    = RGB15(1, 1, 2)    | BIT(15);
+    u16 white    = RGB15(31, 31, 31) | BIT(15);
+    u16 red      = RGB15(29, 4, 5)   | BIT(15);
+    u16 gold     = RGB15(31, 25, 6)  | BIT(15);
+    u16 dim_pip  = RGB15(7, 7, 9)    | BIT(15);
+    u16 badge_bg = (day_of_week == 5) ? red : black;
+
+    for (int y = 0; y < 34; y++) {
+        int slant = (34 - y) / 6;
+        int row_y = 6 + y;
+        for (int x = 6; x < 92 + slant; x++) {
+            put_px(fb, x, row_y, white);
+        }
+        for (int x = 8; x < 90 + slant; x++) {
+            put_px(fb, x, row_y, (y >= 2 && y < 32) ? black : white);
+        }
+    }
+
+    fill_rect(fb, 10, 9, 28, 13, badge_bg);
+    draw_text(fb, DAY_NAMES[day_of_week], 13, 12, 1, (day_of_week == 5) ? white : gold);
+    draw_text(fb, TIME_NAMES[time_of_day], 42, 12, 1, white);
+
+    draw_text(fb, "ACT", 13, 27, 1, white);
+    for (int i = 0; i < 3; i++) {
+        int px = 38 + i * 16;
+        int py = 26;
+        u16 pip_col = (i < actions_left) ? gold : dim_pip;
+        fill_rect(fb, px, py, 10, 6, white);
+        fill_rect(fb, px + 1, py + 1, 8, 4, pip_col);
+    }
+}
+
 // --- TITLE SCREEN HELPERS ---
 static const int BOB_OFFSETS[16] = {
     -4, -4, -3, -2, -1, 0, 1, 2,
@@ -225,7 +272,6 @@ static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, u16 outer, u16 gold, u
     u16 navy     = RGB15(3, 6, 12)  | BIT(15);
     u16 box_bg   = RGB15(6, 10, 18) | BIT(15);
 
-    // Top screen: sky + logo
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
     }
@@ -245,7 +291,6 @@ static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, u16 outer, u16 gold, u
         }
     }
 
-    // Bottom screen: menu buttons
     fill_screen(sub_fb, navy);
     draw_border(sub_fb, outer, gold);
     draw_text_centered(sub_fb, "MAIN MENU", 18, 2, gold, outer);
@@ -342,13 +387,23 @@ static void draw_binder_grid(u16* sub_fb, int cursor, u16 outer, u16 gold, u16 w
     }
 }
 
-// --- FLAT OVERWORLD (JUST THE CHARACTER) ---
-static inline u16 get_grass_pixel(int x, int y) {
-    u16 grass_a = RGB15(10, 22, 10) | BIT(15);
-    u16 grass_b = RGB15(12, 24, 11) | BIT(15);
-    u16 grass_c = RGB15(8, 19, 8)   | BIT(15);
+// --- FLAT OVERWORLD WITH TIME-OF-DAY TINT ---
+static inline u16 get_grass_pixel(int x, int y, int time_of_day) {
+    u16 grass_a, grass_b, grass_c;
+    if (time_of_day == 0) {
+        grass_a = RGB15(10, 22, 10) | BIT(15);
+        grass_b = RGB15(12, 24, 11) | BIT(15);
+        grass_c = RGB15(8, 19, 8)   | BIT(15);
+    } else if (time_of_day == 1) {
+        grass_a = RGB15(14, 23, 9)  | BIT(15);
+        grass_b = RGB15(16, 25, 10) | BIT(15);
+        grass_c = RGB15(11, 20, 7)  | BIT(15);
+    } else {
+        grass_a = RGB15(3, 8, 9)    | BIT(15);
+        grass_b = RGB15(4, 10, 11)  | BIT(15);
+        grass_c = RGB15(2, 6, 7)    | BIT(15);
+    }
 
-    // Subtle 16x16 FireRed-style tile checker + tiny grass tufts
     int tx = x & 15;
     int ty = y & 15;
     if ((tx == 3 && ty == 5) || (tx == 11 && ty == 12)) return grass_c;
@@ -356,26 +411,25 @@ static inline u16 get_grass_pixel(int x, int y) {
     return grass_a;
 }
 
-static void draw_grass_field(u16* fb, u16 outer, u16 gold) {
+static void draw_grass_field(u16* fb, int time_of_day, u16 outer, u16 gold) {
     for (int y = 0; y < 192; y++) {
         for (int x = 0; x < 256; x++) {
-            fb[y * 256 + x] = get_grass_pixel(x, y);
+            fb[y * 256 + x] = get_grass_pixel(x, y, time_of_day);
         }
     }
     draw_border(fb, outer, gold);
 }
 
-static void restore_grass_patch(u16* fb, int x0, int y0, int w, int h) {
+static void restore_grass_patch(u16* fb, int x0, int y0, int w, int h, int time_of_day) {
     for (int y = y0; y < y0 + h; y++) {
         if (y < 4 || y >= 188) continue;
         for (int x = x0; x < x0 + w; x++) {
             if (x < 4 || x >= 252) continue;
-            fb[y * 256 + x] = get_grass_pixel(x, y);
+            fb[y * 256 + x] = get_grass_pixel(x, y, time_of_day);
         }
     }
 }
 
-// Simple 12x16 red-cap trainer sprite drawn with rectangles
 static void draw_player(u16* fb, int px, int py, int step_frame) {
     u16 shadow = RGB15(4, 10, 5)   | BIT(15);
     u16 red    = RGB15(28, 4, 4)   | BIT(15);
@@ -385,28 +439,20 @@ static void draw_player(u16* fb, int px, int py, int step_frame) {
     u16 blue   = RGB15(5, 10, 26)  | BIT(15);
     u16 shoes  = RGB15(8, 5, 3)    | BIT(15);
 
-    // Shadow under feet
     fill_rect(fb, px + 1, py + 14, 10, 3, shadow);
-
-    // Cap
     fill_rect(fb, px + 2, py + 0, 8, 3, red);
     fill_rect(fb, px + 1, py + 3, 10, 2, red);
-    fill_rect(fb, px + 4, py + 2, 4, 1, white); // cap emblem
-
-    // Face & hair
+    fill_rect(fb, px + 4, py + 2, 4, 1, white);
     fill_rect(fb, px + 2, py + 5, 8, 4, skin);
     fill_rect(fb, px + 1, py + 5, 1, 3, hair);
     fill_rect(fb, px + 10, py + 5, 1, 3, hair);
-    put_px(fb, px + 4, py + 7, hair); // left eye
-    put_px(fb, px + 7, py + 7, hair); // right eye
-
-    // Jacket / torso
+    put_px(fb, px + 4, py + 7, hair);
+    put_px(fb, px + 7, py + 7, hair);
     fill_rect(fb, px + 2, py + 9, 8, 4, red);
     fill_rect(fb, px + 5, py + 9, 2, 4, white);
     fill_rect(fb, px + 1, py + 9, 1, 3, skin);
     fill_rect(fb, px + 10, py + 9, 1, 3, skin);
 
-    // Legs / shoes (tiny walk alternation)
     int left_off  = (step_frame == 1) ? 1 : 0;
     int right_off = (step_frame == 2) ? 1 : 0;
     fill_rect(fb, px + 3, py + 13, 2, 2, blue);
@@ -415,13 +461,15 @@ static void draw_player(u16* fb, int px, int py, int step_frame) {
     fill_rect(fb, px + 7, py + 14 + right_off, 3, 2, shoes);
 }
 
-static void draw_world_ui(u16* sub_fb, u16 outer, u16 gold, u16 white) {
+static void draw_world_ui(u16* sub_fb, int day_of_week, u16 outer, u16 gold, u16 white) {
     u16 navy = RGB15(3, 6, 12) | BIT(15);
     fill_screen(sub_fb, navy);
     draw_border(sub_fb, outer, gold);
-    draw_text_centered(sub_fb, "TOWN TEST", 42, 2, gold, outer);
-    draw_text_centered(sub_fb, "DPAD TO WALK", 92, 2, white, outer);
-    draw_text_centered(sub_fb, "B BACK TO MENU", 132, 1, white, outer);
+    draw_text_centered(sub_fb, (day_of_week == 5) ? "TOURNAMENT DAY" : "TOWN TEST", 28, 2, gold, outer);
+    draw_text_centered(sub_fb, "DPAD TO WALK", 76, 1, white, outer);
+    draw_text_centered(sub_fb, "A USE ACTION PIP", 98, 1, white, outer);
+    draw_text_centered(sub_fb, "X NAP SKIP TIME", 118, 1, white, outer);
+    draw_text_centered(sub_fb, "B BACK TO MENU", 148, 1, white, outer);
 }
 
 int main(void) {
@@ -451,7 +499,6 @@ int main(void) {
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 shadow_col = RGB15(2, 4, 6)    | BIT(15);
 
-    // 0 = title, 1 = main menu, 2 = binder, 3 = flat overworld
     int state = 0;
     int title_card = 0;
     int menu_idx = 0;
@@ -462,11 +509,13 @@ int main(void) {
     int bob_tick = 0;
     int bob_idx = 0;
 
-    // Player state
     int px = 122;
-    int py = 88;
+    int py = 96;
     int step_tick = 0;
     int step_frame = 0;
+    int day_of_week = 0;
+    int time_of_day = 0;
+    int actions_left = 3;
 
     draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
 
@@ -477,7 +526,6 @@ int main(void) {
         u32 held = keysHeld();
 
         if (state == 0) {
-            // TITLE SCREEN
             if (down != 0) {
                 state = 1;
                 menu_idx = 0;
@@ -508,7 +556,6 @@ int main(void) {
                 }
             }
         } else if (state == 1) {
-            // MAIN MENU
             int moved = 0;
             if (down & KEY_DOWN) {
                 menu_idx = (menu_idx + 1) % 3;
@@ -522,23 +569,21 @@ int main(void) {
                 draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
             } else if (down & KEY_A) {
                 if (menu_idx == 0) {
-                    // Start Game -> flat overworld
                     state = 3;
                     px = 122;
-                    py = 88;
+                    py = 96;
                     step_tick = 0;
                     step_frame = 0;
-                    draw_grass_field(fb, outer, gold);
+                    draw_grass_field(fb, time_of_day, outer, gold);
                     draw_player(fb, px, py, step_frame);
-                    draw_world_ui(sub_fb, outer, gold, white);
+                    draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
+                    draw_world_ui(sub_fb, day_of_week, outer, gold, white);
                 } else if (menu_idx == 1) {
-                    // Card Binder
                     state = 2;
                     cursor = title_card;
                     draw_binder_preview(fb, cursor, outer, gold, white);
                     draw_binder_grid(sub_fb, cursor, outer, gold, white);
                 } else {
-                    // Back to Title
                     state = 0;
                     blink_tick = 0;
                     last_show = 1;
@@ -555,7 +600,6 @@ int main(void) {
                 draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
             }
         } else if (state == 2) {
-            // CARD BINDER
             int moved = 0;
             if (NUM_CARDS > 0) {
                 if (down & KEY_RIGHT) {
@@ -589,11 +633,29 @@ int main(void) {
                 draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
             }
         } else if (state == 3) {
-            // FLAT OVERWORLD (CHARACTER ONLY)
             if (down & KEY_B) {
                 state = 1;
                 draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
                 continue;
+            }
+
+            if (down & KEY_A) {
+                actions_left--;
+                if (actions_left <= 0) {
+                    advance_time(&day_of_week, &time_of_day, &actions_left);
+                    draw_grass_field(fb, time_of_day, outer, gold);
+                    draw_player(fb, px, py, step_frame);
+                    draw_world_ui(sub_fb, day_of_week, outer, gold, white);
+                }
+                draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
+            }
+
+            if (down & KEY_X) {
+                advance_time(&day_of_week, &time_of_day, &actions_left);
+                draw_grass_field(fb, time_of_day, outer, gold);
+                draw_player(fb, px, py, step_frame);
+                draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
+                draw_world_ui(sub_fb, day_of_week, outer, gold, white);
             }
 
             int old_x = px;
@@ -612,4 +674,30 @@ int main(void) {
                 if (px < 6)   px = 6;
                 if (px > 238) px = 238;
                 if (py < 6)   py = 6;
-                if (py 
+                if (py > 170) py = 170;
+
+                step_tick++;
+                if (step_tick >= 8) {
+                    step_tick = 0;
+                    step_frame = (step_frame == 1) ? 2 : 1;
+                }
+
+                restore_grass_patch(fb, old_x - 2, old_y - 2, 16, 22, time_of_day);
+                draw_player(fb, px, py, step_frame);
+                if (px < 106 && py < 46) {
+                    draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
+                }
+            } else if (step_frame != 0) {
+                step_frame = 0;
+                step_tick = 0;
+                restore_grass_patch(fb, old_x - 2, old_y - 2, 16, 22, time_of_day);
+                draw_player(fb, px, py, step_frame);
+                if (px < 106 && py < 46) {
+                    draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
+                }
+            }
+        }
+    }
+
+    return 0;
+}
