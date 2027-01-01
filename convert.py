@@ -241,28 +241,17 @@ def write_trainer():
     print(f"Wrote {out_path} ({nw}x{nh})")
 
 
-def load_cropped_sprite(path, fit_w, fit_h, canvas_w=PLAYER_FRAME_W, canvas_h=PLAYER_FRAME_H):
+def load_cropped_sprite(path, canvas_w=PLAYER_FRAME_W, canvas_h=PLAYER_FRAME_H):
     img = Image.open(path).convert("RGBA")
-    bbox = img.getbbox()
-    if bbox:
-        img = img.crop(bbox)
-    cw, ch = img.size
-    # Scale strictly to fit inside (fit_w, fit_h) with zero cropping
-    scale = min(fit_w / cw, fit_h / ch)
-    nw = max(1, int(round(cw * scale)))
-    nh = max(1, int(round(ch * scale)))
-    img = img.resize((nw, nh), Image.LANCZOS)
-    pixels = img.load()
-    for y in range(nh):
-        for x in range(nw):
-            r, g, b, a = pixels[x, y]
-            pixels[x, y] = (r, g, b, 255 if a >= 128 else 0)
+    w, h = img.size
 
+    # No resizing or black flood-fill — keep native pixels and center at bottom of 36x36
     canvas = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
-    ox = (canvas_w - nw) // 2
-    oy = canvas_h - nh
+    ox = (canvas_w - w) // 2
+    oy = canvas_h - h
     canvas.paste(img, (ox, oy))
     return image_to_u16_list(canvas, allow_transparency=True)
+
 
 def write_player():
     if not os.path.isdir(PLAYER_DIR):
@@ -279,8 +268,6 @@ def write_player():
 
     for m_idx, mode in enumerate(modes):
         mode_dir = os.path.join(PLAYER_DIR, mode)
-        # Fit character cleanly into 16x32 inside the 36x36 uniform canvas
-        fit_w, fit_h = (16, 32)
         for d_idx, d_name in enumerate(dirs):
             names = []
             if os.path.isdir(mode_dir):
@@ -292,7 +279,7 @@ def write_player():
                 for fname in matches:
                     full_path = os.path.join(mode_dir, fname)
                     arr_name = f"pl_{mode}_{d_name}_{len(names)}"
-                    data = load_cropped_sprite(full_path, fit_w, fit_h, PLAYER_FRAME_W, PLAYER_FRAME_H)
+                    data = load_cropped_sprite(full_path, PLAYER_FRAME_W, PLAYER_FRAME_H)
                     all_arrays.append((arr_name, data))
                     names.append(arr_name)
             anim_meta[(m_idx, d_idx)] = names
@@ -336,6 +323,7 @@ def write_player():
         f.write("};\n\n#endif\n")
 
     print(f"Wrote {out_path} ({len(all_arrays)} sprites loaded; canvas {PLAYER_FRAME_W}x{PLAYER_FRAME_H})")
+
 
 def write_tree():
     path = find_image(ASSETS_DIR, "tree")
