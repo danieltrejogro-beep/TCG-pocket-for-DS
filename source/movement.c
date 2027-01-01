@@ -44,9 +44,9 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
     int want_run = (held & KEY_B) ? 1 : 0;
     int held_dir = read_dpad_dir(held);
 
-    // If currently mid-step, buffer any new direction the user presses
+    // If currently mid-step, buffer only a *different* direction pressed
     if (p->moving && held_dir != -1) {
-        p->queued_dir = held_dir;
+        p->queued_dir = (held_dir != p->dir) ? held_dir : -1;
     }
 
     if (!p->moving) {
