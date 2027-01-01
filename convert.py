@@ -240,78 +240,57 @@ def write_trainer():
     print(f"Wrote {out_path} ({nw}x{nh})")
 
 
-def find_segments(mask, min_size=4):
-    segs = []
-    start = None
-    for i, val in enumerate(mask):
-        if val and start is None:
-            start = i
-        elif not val and start is not None:
-            if i - start >= min_size:
-                segs.append((start, i))
-            start = None
-    if start is not None and len(mask) - start >= min_size:
-        segs.append((start, len(mask)))
-    return segs
+PLAYER_DIR = os.path.join(ASSETS_DIR, "player")
 
-def write_player():
-    path = find_image(ASSETS_DIR, "player_sheet")
-    if not path:
-        print("No assets/player_sheet found — skipping player.h")
-        return
 
+def load_cropped_sprite(path, target_w=PLAYER_FRAME_W, target_h=PLAYER_FRAME_H):
     img = Image.open(path).convert("RGBA")
     bbox = img.getbbox()
     if bbox:
         img = img.crop(bbox)
-    w, h = img.size
-    pixels = img.load()
+    cw, ch = img.size
+    scale = min(target_w / cw, target_h / ch)
+    nw = max(1, int(round(cw * scale)))
+    nh = max(1, int(round(ch * scale)))
+    img = img.resize((nw, nh), Image.NEAREST)
 
-    # Detect rows automatically by scanning for horizontal gaps
-    row_has_px = [
-        any(pixels[x, y][3] >= 128 for x in range(w))
-        for y in range(h)
-    ]
-    row_segs = find_segments(row_has_px, min_size=12)
-    if len(row_segs) != 4:
-        row_segs = [(int(round(r * h / 4)), int(round((r + 1) * h / 4))) for r in range(4)]
+    canvas = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
+    ox = (target_w - nw) // 2
+    oy = target_h - nh
+    canvas.paste(img, (ox, oy))
+    return image_to_u16_list(canvas, allow_transparency=True)
 
-    # Detect columns automatically across the first row
-    y0_test, y1_test = row_segs[0]
-    col_has_px = [
-        any(pixels[x, y][3] >= 128 for y in range(y0_test, y1_test))
-        for x in range(w)
-    ]
-    detected_cols = len(find_segments(col_has_px, min_size=12))
-    num_cols = 6 if detected_cols >= 5 else 3
-    print(f"player_sheet.png size={w}x{h}, detected_cols={detected_cols}, using {len(row_segs)}x{num_cols}")
 
-    frames = []
-    for y0, y1 in row_segs:
-        col_has_px = [
-            any(pixels[x, y][3] >= 128 for y in range(y0, y1))
-            for x in range(w)
-        ]
-        col_segs = find_segments(col_has_px, min_size=12)
-        if len(col_segs) != num_cols:
-            col_segs = [(int(round(c * w / num_cols)), int(round((c + 1) * w / num_cols))) for c in range(num_cols)]
+def write_player():
+    if not os.path.isdir(PLAYER_DIR):
+        print("No assets/player folder found — skipping player.h")
+        return
 
-        for x0, x1 in col_segs:
-            cell = img.crop((x0, y0, x1, y1))
-            cb = cell.getbbox()
-            if cb:
-                cell = cell.crop(cb)
-            cw, ch = cell.size
-            scale = min(PLAYER_FRAME_W / cw, PLAYER_FRAME_H / ch)
-            nw = max(1, int(round(cw * scale)))
-            nh = max(1, int(round(ch * scale)))
-            cell = cell.resize((nw, nh), Image.NEAREST)
+    # 0=down(front), 1=up(back), 2=left, 3=right
+    dirs = ["front", "back", "left", "right"]
+    # 0=idle, 1=walk, 2=run, 3=bike
+    modes = ["idle", "walk", "run", "bike"]
 
-            canvas = Image.new("RGBA", (PLAYER_FRAME_W, PLAYER_FRAME_H), (0, 0, 0, 0))
-            ox = (PLAYER_FRAME_W - nw) // 2
-            oy = PLAYER_FRAME_H - nh
-            canvas.paste(cell, (ox, oy))
-            frames.append(image_to_u16_list(canvas, allow_transparency=True))
+    all_arrays = []
+    anim_meta = {}  # (mode_idx, dir_idx) -> list of array names
+
+    for m_idx, mode in enumerate(modes):
+        mode_dir = os.path.join(PLAYER_DIR, mode)
+        for d_idx, d_name in enumerate(dirs):
+            names = []
+            if os.path.isdir(mode_dir):
+                prefix = f"{mode}_{d_name}"
+                matches = sorted(
+                    f for f in os.listdir(mode_dir)
+                    if f.lower().endswith(".png") and f.lower().startswith(prefix)
+                )
+                for fname in matches:
+                    full_path = os.path.join(mode_dir, fname)
+                    arr_name = f"pl_{mode}_{d_name}_{len(names)}"
+                    data = load_cropped_sprite(full_path)
+                    all_arrays.append((arr_name, data))
+                    names.append(arr_name)
+            anim_meta[(m_idx, d_idx)] = names
 
     out_path = os.path.join(OUT_DIR, "player.h")
     with open(out_path, "w") as f:
@@ -319,19 +298,40 @@ def write_player():
         f.write("#include <nds.h>\n\n")
         f.write(f"#define PLAYER_W {PLAYER_FRAME_W}\n")
         f.write(f"#define PLAYER_H {PLAYER_FRAME_H}\n")
-        f.write("#define PLAYER_DIRS 4\n")
-        f.write(f"#define PLAYER_FRAMES {num_cols}\n\n")
-        for i, data in enumerate(frames):
-            f.write(f"static const u16 player_frame_{i}[{len(data)}] = {{\n")
+        f.write("#define PLAYER_MODES 4\n")
+        f.write("#define PLAYER_DIRS 4\n\n")
+
+        for arr_name, data in all_arrays:
+            f.write(f"static const u16 {arr_name}[{len(data)}] = {{\n")
             f.write(format_array(data))
             f.write("\n};\n\n")
-        f.write(f"static const u16* PLAYER_SPRITES[4][{num_cols}] = {{\n")
-        for r in range(4):
-            names = ", ".join(f"player_frame_{r * num_cols + c}" for c in range(num_cols))
-            f.write(f"    {{ {names} }},\n")
-        f.write("};\n\n#endif\n")
-    print(f"Wrote {out_path} ({PLAYER_FRAME_W}x{PLAYER_FRAME_H}, 4x{num_cols})")
 
+        for m_idx, mode in enumerate(modes):
+            for d_idx, d_name in enumerate(dirs):
+                names = anim_meta[(m_idx, d_idx)]
+                if not names:
+                    fallback = anim_meta[(0, d_idx)]
+                    names = fallback if fallback else ["0"]
+                f.write(f"static const u16* pl_list_{mode}_{d_name}[] = {{ {', '.join(names)} }};\n")
+        f.write("\n")
+
+        f.write("typedef struct {\n")
+        f.write("    const u16** frames;\n")
+        f.write("    int count;\n")
+        f.write("} PlayerAnim;\n\n")
+
+        f.write("static const PlayerAnim PLAYER_ANIMS[PLAYER_MODES][PLAYER_DIRS] = {\n")
+        for m_idx, mode in enumerate(modes):
+            f.write("    {\n")
+            for d_idx, d_name in enumerate(dirs):
+                names = anim_meta[(m_idx, d_idx)]
+                count = len(names) if names else max(1, len(anim_meta[(0, d_idx)]))
+                f.write(f"        {{ pl_list_{mode}_{d_name}, {count} }},\n")
+            f.write("    },\n")
+        f.write("};\n\n#endif\n")
+
+    print(f"Wrote {out_path} ({len(all_arrays)} sprites loaded from assets/player/)")
+    
 def write_tree():
     path = find_image(ASSETS_DIR, "tree")
     if not path:
