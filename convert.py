@@ -10,8 +10,10 @@ BG_SIZE = (256, 192)
 LOGO_MAX_W = 200
 CARD_TARGET_H = 128
 TRAINER_TARGET_H = 64
-PLAYER_FRAME_W = 20
-PLAYER_FRAME_H = 24
+PLAYER_FRAME_W = 26
+PLAYER_FRAME_H = 32
+TREE_TARGET_H = 44
+SHOP_TARGET_W = 96
 
 
 def rgb_to_ds_u16(r, g, b):
@@ -260,10 +262,10 @@ def write_player():
     frames = []
     for r in range(rows):
         for c in range(cols):
-            x0 = int(round(c * cell_w))
-            y0 = int(round(r * cell_h))
-            x1 = int(round((c + 1) * cell_w))
-            y1 = int(round((r + 1) * cell_h))
+            x0 = int(round(c * cell_w)) + 2
+            y0 = int(round(r * cell_h)) + 2
+            x1 = int(round((c + 1) * cell_w)) - 2
+            y1 = int(round((r + 1) * cell_h)) - 2
             cell = img.crop((x0, y0, x1, y1))
 
             cb = cell.getbbox()
@@ -301,6 +303,58 @@ def write_player():
     print(f"Wrote {out_path} ({PLAYER_FRAME_W}x{PLAYER_FRAME_H}, {rows}x{cols})")
 
 
+def write_tree():
+    path = find_image(ASSETS_DIR, "tree")
+    if not path:
+        print("No assets/tree found — skipping tree.h")
+        return
+
+    raw = Image.open(path)
+    ow, oh = raw.size
+    scale = TREE_TARGET_H / oh
+    nw = max(1, int(round(ow * scale)))
+    nh = TREE_TARGET_H
+    img = load_with_clean_corners(path, (nw, nh))
+    data = image_to_u16_list(img, allow_transparency=True)
+
+    out_path = os.path.join(OUT_DIR, "tree.h")
+    with open(out_path, "w") as f:
+        f.write("#ifndef TREE_HEADER_GUARD\n#define TREE_HEADER_GUARD\n\n")
+        f.write("#include <nds.h>\n\n")
+        f.write(f"#define TREE_W {nw}\n")
+        f.write(f"#define TREE_H {nh}\n\n")
+        f.write(f"static const u16 tree_data[{len(data)}] = {{\n")
+        f.write(format_array(data))
+        f.write("\n};\n\n#endif\n")
+    print(f"Wrote {out_path} ({nw}x{nh})")
+
+
+def write_shop():
+    path = find_image(ASSETS_DIR, "shop")
+    if not path:
+        print("No assets/shop found — skipping shop.h")
+        return
+
+    raw = Image.open(path)
+    ow, oh = raw.size
+    scale = SHOP_TARGET_W / ow
+    nw = SHOP_TARGET_W
+    nh = max(1, int(round(oh * scale)))
+    img = load_with_clean_corners(path, (nw, nh))
+    data = image_to_u16_list(img, allow_transparency=True)
+
+    out_path = os.path.join(OUT_DIR, "shop.h")
+    with open(out_path, "w") as f:
+        f.write("#ifndef SHOP_HEADER_GUARD\n#define SHOP_HEADER_GUARD\n\n")
+        f.write("#include <nds.h>\n\n")
+        f.write(f"#define SHOP_W {nw}\n")
+        f.write(f"#define SHOP_H {nh}\n\n")
+        f.write(f"static const u16 shop_data[{len(data)}] = {{\n")
+        f.write(format_array(data))
+        f.write("\n};\n\n#endif\n")
+    print(f"Wrote {out_path} ({nw}x{nh})")
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     write_bg()
@@ -310,6 +364,8 @@ def main():
     write_card_back()
     write_trainer()
     write_player()
+    write_tree()
+    write_shop()
 
 
 if __name__ == "__main__":
