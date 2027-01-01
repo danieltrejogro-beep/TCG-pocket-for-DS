@@ -20,7 +20,6 @@ static void draw_player_shadow(u16* fb, int cx, int cy, int rx, int ry) {
 }
 
 void player_init(Player* p, int start_x, int start_y) {
-    // Snap starting position to a clean 16x16 grid tile
     p->x = (start_x / 16) * 16;
     p->y = (start_y / 16) * 16;
     p->dir = 0;
@@ -47,21 +46,24 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
             return 0;
         }
 
-        // Quick tap on a new direction: turn in place first, wait 6 frames before stepping
+        // Snappier turn-in-place:
+        // - Walk tap turns immediately and only waits 3 frames (~50ms) before stepping
+        // - Holding B turns and launches into a run with almost zero lag (1 frame)
         if (p->dir != want_dir) {
             p->dir = want_dir;
-            p->turn_delay = 6;
+            p->turn_delay = want_run ? 1 : 3;
             p->running = want_run;
             return 1;
         }
 
-        // Still inside the tap-to-turn buffer: wait until held longer
         if (p->turn_delay > 0) {
             p->turn_delay--;
-            return 0;
+            if (p->turn_delay > 0) {
+                return 0;
+            }
+            // Fall through right into the step on the exact frame turn_delay hits 0
         }
 
-        // Check world bounds & collisions before starting the 16px tile step
         int nx = p->x;
         int ny = p->y;
         if (p->dir == 2) nx -= 16;
@@ -79,11 +81,12 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         p->running = want_run;
         p->step_px = 0;
     } else {
-        // Pick up B immediately mid-step
+        // Instant B-button switch mid-step
         p->running = want_run;
     }
 
-    // Walk = 2 px/frame (8 frames/tile), Run (hold B) = 4 px/frame (4 frames/tile)
+    // Walk = 2 px/frame (8 frames per 16px tile)
+    // Run  = 4 px/frame (4 frames per 16px tile — true 2x speed, like GBA Emerald)
     int step = p->running ? 4 : 2;
     if (p->step_px + step > 16) step = 16 - p->step_px;
 
@@ -124,17 +127,17 @@ void player_draw(u16* fb, const Player* p, int cam_x, int cam_y) {
 
     if (p->moving) {
         if (p->running) {
-            anim_idx = 2; // run
+            anim_idx = 2;
             int count = PLAYER_ANIMS[2][dir].count;
-            // Spread the 4 run frames across 2 tiles instead of cramming all 4 into 1 tile
+            // Spread the 4 running frames cleanly across 2 tiles (1 pose per 8px)
             int run_phase = (p->step_parity * 2) + (p->step_px >= 8 ? 1 : 0);
             frame = run_phase % (count > 0 ? count : 1);
             bob_y = (p->step_px < 8) ? 1 : 0;
         } else {
-            // Walk: first half shows stride, second half returns to idle
-            if (p->step_px < 9) {
-                anim_idx = 1;
-                int count = PLAYER_ANIMS[1][dir].count;
+            // Walk: crisp alternating left/right stride across the full 16px tile
+            anim_idx = 1;
+            int count = PLAYER_ANIMS[1][dir].count;
+            if (p->step_px < 12) {
                 frame = (p->step_parity == 0) ? 0 : ((count > 2) ? 2 : ((count > 1) ? 1 : 0));
                 bob_y = 1;
             } else {
