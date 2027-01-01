@@ -252,7 +252,6 @@ def load_cropped_sprite(path, canvas_w=PLAYER_FRAME_W, canvas_h=PLAYER_FRAME_H):
     canvas.paste(img, (ox, oy))
     return image_to_u16_list(canvas, allow_transparency=True)
 
-
 def write_player():
     if not os.path.isdir(PLAYER_DIR):
         print("No assets/player folder found — skipping player.h")
@@ -260,8 +259,8 @@ def write_player():
 
     # 0=down, 1=up, 2=left, 3=right
     dirs = ["down", "up", "left", "right"]
-    # (folder_name, file_prefix)
-    modes = [("idle", "idle"), ("walking", "walk")]
+    # (folder_name, file_prefix) -> 0=idle, 1=walk, 2=run
+    modes = [("idle", "idle"), ("walking", "walk"), ("running", "run")]
 
     all_arrays = []
     anim_meta = {}  # (mode_idx, dir_idx) -> list of array names
