@@ -26,17 +26,17 @@ void player_set_bike(Player* p, int equipped) {
 
 int player_update(Player* p, u32 held, int world_w, int world_h) {
     int speed = 2;
-    int step_limit = 8;
+    int step_limit = 6; // Synced closer to 2px/frame ground speed
     MoveMode active = MOVE_WALK;
 
     if (p->bike_equipped) {
         active = MOVE_BIKE;
         speed = 5;
-        step_limit = 6;
+        step_limit = 5;
     } else if (held & KEY_B) {
         active = MOVE_RUN;
         speed = 4;
-        step_limit = 5;
+        step_limit = 4; // Snappier run cycle
     }
 
     int dx = 0;
