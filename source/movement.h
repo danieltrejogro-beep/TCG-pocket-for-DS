@@ -8,9 +8,10 @@ typedef struct {
     int y;
     int dir;          // 0=down, 1=up, 2=left, 3=right
     int moving;       // 1 while completing a 16px tile step
-    int running;      // 1 if holding B during the current tile step
+    int running;      // 1 if holding B
     int step_px;      // 0..15 pixels traveled in the current tile step
     int step_parity;  // alternates 0/1 so left foot and right foot take turns
+    int turn_delay;   // frames spent holding a new direction before walking
 } Player;
 
 void player_init(Player* p, int start_x, int start_y);
