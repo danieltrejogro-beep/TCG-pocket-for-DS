@@ -583,11 +583,12 @@ int main(void) {
     int frame_tick   = 0;
     int door_open    = 0;
     int enter_timer  = 0;
+    GameState binder_return_state = STATE_MENU;
 
     world_init();
 
     Player player;
-    player_init(&player, (SHOP_TILE_X + 3) * TILE_SIZE, (SHOP_TILE_Y + 6) * TILE_SIZE);
+    player_init(&player, SHOP_DOOR_TX * TILE_SIZE, (SHOP_DOOR_TY + 1) * TILE_SIZE);
 
     int cam_x = 0;
     int cam_y = 0;
@@ -635,6 +636,7 @@ int main(void) {
                     state = STATE_OVERWORLD;
                     draw_trainer_id(sub_fb, day_of_week, time_of_day, outer, gold, white);
                 } else if (menu_idx == 1) {
+                    binder_return_state = STATE_MENU;
                     state = STATE_BINDER;
                     draw_binder_preview(top_buf, binder_idx, outer, gold, white);
                     present_top(fb);
@@ -663,9 +665,11 @@ int main(void) {
                 title_card = binder_idx;
             }
             if (down & KEY_B) {
-                state = STATE_MENU;
-                draw_menu_top(top_buf, menu_idx, outer, gold, white);
-                present_top(fb);
+                state = binder_return_state;
+                if (state == STATE_MENU) {
+                    draw_menu_top(top_buf, menu_idx, outer, gold, white);
+                    present_top(fb);
+                }
                 draw_trainer_id(sub_fb, day_of_week, time_of_day, outer, gold, white);
             }
         }
@@ -674,13 +678,14 @@ int main(void) {
                 state = STATE_PAUSE;
                 pause_idx = 0;
             } else {
-                player_update(&player, held, WORLD_W, WORLD_H);
-                player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
-
+                // Trigger door BEFORE player_update() steps upward into the shop wall
                 if ((held & KEY_UP) && !player.moving && world_is_door(player.x, player.y)) {
                     state = STATE_ENTERING;
                     door_open = 0;
                     enter_timer = 0;
+                } else {
+                    player_update(&player, held, WORLD_W, WORLD_H);
+                    player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
                 }
             }
 
@@ -697,13 +702,28 @@ int main(void) {
         else if (state == STATE_ENTERING) {
             enter_timer++;
 
-            if (enter_timer <= 16) {
-                door_open = enter_timer / 2;
-            } else if (enter_timer <= 28) {
+            // 1. Frames 1..24 (~0.4s): Doors slide open (0 -> 8 px)
+            if (enter_timer <= 24) {
+                door_open = enter_timer / 3;
+            }
+            // 2. Frames 25..48 (~0.4s): Character automatically walks up into the doorway
+            else if (enter_timer <= 48) {
                 door_open = 8;
                 player.dir = 1;
-                player.y -= 1;
-            } else {
+                player.moving = 1;
+                player.step_px = (enter_timer - 24) & 15;
+                if (enter_timer <= 40) {
+                    player.y -= 1;
+                }
+            }
+            // 3. Frames 49..72 (~0.4s): Doors slide back shut (8 -> 0 px)
+            else if (enter_timer <= 72) {
+                player.moving = 0;
+                door_open = 8 - ((enter_timer - 48) / 3);
+                if (door_open < 0) door_open = 0;
+            }
+            // 4. Frames 73..88 (~0.25s): Brief pause before showing shop interior
+            else if (enter_timer > 88) {
                 state = STATE_SHOP;
                 door_open = 0;
                 draw_shop_test(top_buf, outer, gold, white);
@@ -713,7 +733,8 @@ int main(void) {
 
             world_draw_ground(top_buf, cam_x, cam_y, frame_tick);
             world_draw_props(top_buf, cam_x, cam_y, door_open);
-            if (enter_timer <= 24) {
+            // Hide player once they have stepped inside the doorway
+            if (enter_timer <= 40) {
                 player_draw(top_buf, &player, cam_x, cam_y);
             }
             draw_p5_hud(top_buf, day_of_week, time_of_day, actions_left);
@@ -741,6 +762,7 @@ int main(void) {
                     draw_trainer_id(sub_fb, day_of_week, time_of_day, outer, gold, white);
                     state = STATE_OVERWORLD;
                 } else if (pause_idx == 2) {
+                    binder_return_state = STATE_OVERWORLD;
                     state = STATE_BINDER;
                     draw_binder_preview(top_buf, binder_idx, outer, gold, white);
                     present_top(fb);
