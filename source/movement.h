@@ -6,10 +6,10 @@
 typedef struct {
     int x;
     int y;
-    int dir;        // 0=down(front), 1=up(back), 2=left, 3=right
-    int step_tick;
-    int step_frame;
-    int moving;
+    int dir;          // 0=down, 1=up, 2=left, 3=right
+    int moving;       // 1 while completing a 16px tile step
+    int step_px;      // 0..15 pixels traveled in the current tile step
+    int step_parity;  // alternates 0/1 so left foot and right foot take turns
 } Player;
 
 void player_init(Player* p, int start_x, int start_y);
