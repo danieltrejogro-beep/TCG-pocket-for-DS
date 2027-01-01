@@ -8,6 +8,14 @@ static inline void m_put_px(u16* fb, int x, int y, u16 c) {
     }
 }
 
+static int read_dpad_dir(u32 held) {
+    if (held & KEY_LEFT)  return 2;
+    if (held & KEY_RIGHT) return 3;
+    if (held & KEY_UP)    return 1;
+    if (held & KEY_DOWN)  return 0;
+    return -1;
+}
+
 static void draw_player_shadow(u16* fb, int cx, int cy, int rx, int ry) {
     u16 shadow_col = RGB15(4, 7, 5) | BIT(15);
     for (int dy = -ry; dy <= ry; dy++) {
@@ -28,27 +36,49 @@ void player_init(Player* p, int start_x, int start_y) {
     p->step_px = 0;
     p->step_parity = 0;
     p->turn_delay = 0;
+    p->queued_dir = -1;
+    p->was_moving = 0;
 }
 
 int player_update(Player* p, u32 held, int world_w, int world_h) {
     int want_run = (held & KEY_B) ? 1 : 0;
+    int held_dir = read_dpad_dir(held);
+
+    // If currently mid-step, buffer any new direction the user presses
+    if (p->moving && held_dir != -1) {
+        p->queued_dir = held_dir;
+    }
 
     if (!p->moving) {
-        int want_dir = -1;
-        if (held & KEY_LEFT)       want_dir = 2;
-        else if (held & KEY_RIGHT) want_dir = 3;
-        else if (held & KEY_UP)    want_dir = 1;
-        else if (held & KEY_DOWN)  want_dir = 0;
+        // Use the buffered corner direction first, otherwise live D-Pad
+        int want_dir = (p->queued_dir != -1) ? p->queued_dir : held_dir;
+        p->queued_dir = -1;
 
         if (want_dir == -1) {
             p->running = 0;
             p->turn_delay = 0;
+            p->was_moving = 0;
             return 0;
         }
 
-        // Instant reaction: turn and step on the exact same frame (0 delay)
-        p->dir = want_dir;
-        p->turn_delay = 0;
+        if (p->dir != want_dir) {
+            p->dir = want_dir;
+
+            if (p->was_moving) {
+                // Continuous movement (0-frame turn delay, just like Emerald!)
+                p->turn_delay = 0;
+            } else {
+                // Turning from a complete standstill: classic 8-frame turn-in-place
+                p->turn_delay = 8;
+                p->running = want_run;
+                return 1;
+            }
+        }
+
+        if (p->turn_delay > 0) {
+            p->turn_delay--;
+            return 0;
+        }
 
         int nx = p->x;
         int ny = p->y;
@@ -60,19 +90,23 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         if (nx < 0 || nx > world_w - PLAYER_W || ny < 0 || ny > world_h - PLAYER_H ||
             world_is_blocked(nx, ny)) {
             p->running = 0;
-            return 1; // Still update facing direction immediately even if blocked
+            p->was_moving = 0;
+            return 1;
         }
 
         p->moving = 1;
+        p->was_moving = 1;
         p->running = want_run;
         p->step_px = 0;
     } else {
-        // Instant B-button switch mid-step
+        // Allow toggling B-run immediately even mid-step
         p->running = want_run;
     }
 
-    // Movement speeds unchanged: Walk = 2 px/frame, Run (hold B) = 4 px/frame
-    int step = p->running ? 4 : 2;
+    // Classic GBA Emerald speeds at 60 FPS:
+    // Walk = 1 px/frame (16 frames/tile)
+    // Run  = 2 px/frame (8 frames/tile -> 32 frames per 2x2 circle)
+    int step = p->running ? 2 : 1;
     if (p->step_px + step > 16) step = 16 - p->step_px;
 
     if (p->dir == 2) p->x -= step;
@@ -86,6 +120,7 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         p->step_px = 0;
         p->moving = 0;
         p->step_parity ^= 1;
+        // Keep was_moving = 1 so the very next frame pivots with 0 extra frames
     }
 
     return 1;
@@ -114,12 +149,12 @@ void player_draw(u16* fb, const Player* p, int cam_x, int cam_y) {
         if (p->running) {
             anim_idx = 2;
             int count = PLAYER_ANIMS[2][dir].count;
-            // Spread the 4 running frames cleanly across 2 tiles (1 pose per 8px)
+            // Spread the 4 run frames smoothly across 2 tiles (1 pose per 8px)
             int run_phase = (p->step_parity * 2) + (p->step_px >= 8 ? 1 : 0);
             frame = run_phase % (count > 0 ? count : 1);
             bob_y = (p->step_px < 8) ? 1 : 0;
         } else {
-            // Walk: crisp alternating left/right stride across the full 16px tile
+            // Walk: crisp alternating left/right stride across the 16px tile
             anim_idx = 1;
             int count = PLAYER_ANIMS[1][dir].count;
             if (p->step_px < 12) {
