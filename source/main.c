@@ -5,6 +5,11 @@
 #include "cards.h"
 #include "trainer.h"
 #include "player.h"
+#include "tree.h"
+#include "shop.h"
+
+#define WORLD_W 1024
+#define WORLD_H 768
 
 static inline void put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
@@ -474,81 +479,37 @@ static void draw_binder_grid(u16* sub_fb, int cursor, u16 outer, u16 gold, u16 w
     }
 }
 
-static inline u16 get_grass_pixel(int x, int y, int time_of_day) {
-    u16 grass_a, grass_b, grass_c;
+static inline u16 get_world_pixel(int wx, int wy, int time_of_day) {
+    u16 grass_a, grass_b, grass_c, path_a, path_b;
     if (time_of_day == 0) {
         grass_a = RGB15(10, 22, 10) | BIT(15);
         grass_b = RGB15(12, 24, 11) | BIT(15);
         grass_c = RGB15(8, 19, 8)   | BIT(15);
+        path_a  = RGB15(24, 21, 14) | BIT(15);
+        path_b  = RGB15(22, 19, 12) | BIT(15);
     } else if (time_of_day == 1) {
         grass_a = RGB15(14, 23, 9)  | BIT(15);
         grass_b = RGB15(16, 25, 10) | BIT(15);
         grass_c = RGB15(11, 20, 7)  | BIT(15);
+        path_a  = RGB15(26, 22, 14) | BIT(15);
+        path_b  = RGB15(23, 19, 11) | BIT(15);
     } else {
         grass_a = RGB15(3, 8, 9)    | BIT(15);
         grass_b = RGB15(4, 10, 11)  | BIT(15);
         grass_c = RGB15(2, 6, 7)    | BIT(15);
+        path_a  = RGB15(10, 10, 11) | BIT(15);
+        path_b  = RGB15(8, 8, 9)    | BIT(15);
     }
 
-    int tx = x & 15;
-    int ty = y & 15;
+    if ((wy >= 360 && wy < 408) || (wx >= 488 && wx < 536)) {
+        return (((wx >> 3) + (wy >> 3)) & 1) ? path_a : path_b;
+    }
+
+    int tx = wx & 15;
+    int ty = wy & 15;
     if ((tx == 3 && ty == 5) || (tx == 11 && ty == 12)) return grass_c;
-    if (((x >> 4) + (y >> 4)) & 1) return grass_b;
+    if (((wx >> 4) + (wy >> 4)) & 1) return grass_b;
     return grass_a;
-}
-
-static void draw_tree(u16* fb, int x, int y, int time_of_day) {
-    u16 leaf_dk, leaf_md, leaf_hi, trunk;
-    if (time_of_day == 0) {
-        leaf_dk = RGB15(3, 12, 4)  | BIT(15);
-        leaf_md = RGB15(5, 17, 6)  | BIT(15);
-        leaf_hi = RGB15(8, 22, 8)  | BIT(15);
-        trunk   = RGB15(12, 7, 3)  | BIT(15);
-    } else if (time_of_day == 1) {
-        leaf_dk = RGB15(5, 13, 3)  | BIT(15);
-        leaf_md = RGB15(8, 19, 5)  | BIT(15);
-        leaf_hi = RGB15(12, 24, 7) | BIT(15);
-        trunk   = RGB15(14, 8, 3)  | BIT(15);
-    } else {
-        leaf_dk = RGB15(1, 4, 5)   | BIT(15);
-        leaf_md = RGB15(2, 6, 7)   | BIT(15);
-        leaf_hi = RGB15(3, 9, 9)   | BIT(15);
-        trunk   = RGB15(6, 4, 3)   | BIT(15);
-    }
-
-    fill_rect(fb, x + 7, y + 18, 6, 6, trunk);
-    fill_rect(fb, x + 2, y + 10, 16, 10, leaf_dk);
-    fill_rect(fb, x + 1, y + 6,  18, 10, leaf_md);
-    fill_rect(fb, x + 4, y + 2,  12, 6,  leaf_md);
-    fill_rect(fb, x + 6, y + 3,  8,  4,  leaf_hi);
-    fill_rect(fb, x + 3, y + 7,  6,  4,  leaf_hi);
-}
-
-static void draw_grass_field(u16* fb, int time_of_day, u16 outer, u16 gold) {
-    for (int y = 0; y < 192; y++) {
-        for (int x = 0; x < 256; x++) {
-            fb[y * 256 + x] = get_grass_pixel(x, y, time_of_day);
-        }
-    }
-    for (int x = 6; x < 240; x += 22) {
-        draw_tree(fb, x, 164, time_of_day);
-        if (x >= 106) draw_tree(fb, x, 4, time_of_day);
-    }
-    for (int y = 30; y < 160; y += 26) {
-        draw_tree(fb, 232, y, time_of_day);
-        if (y >= 46) draw_tree(fb, 4, y, time_of_day);
-    }
-    draw_border(fb, outer, gold);
-}
-
-static void restore_grass_patch(u16* fb, int x0, int y0, int w, int h, int time_of_day) {
-    for (int y = y0; y < y0 + h; y++) {
-        if (y < 4 || y >= 188) continue;
-        for (int x = x0; x < x0 + w; x++) {
-            if (x < 4 || x >= 252) continue;
-            fb[y * 256 + x] = get_grass_pixel(x, y, time_of_day);
-        }
-    }
 }
 
 static void draw_player(u16* fb, int px, int py, int dir, int step_frame) {
@@ -563,6 +524,64 @@ static void draw_player(u16* fb, int px, int py, int dir, int step_frame) {
             }
         }
     }
+}
+
+static void draw_tree_sprite(u16* fb, int sx, int sy) {
+    if (sx <= -TREE_W || sx >= 256 || sy <= -TREE_H || sy >= 192) return;
+    for (int y = 0; y < TREE_H; y++) {
+        int dy = sy + y;
+        if (dy < 0 || dy >= 192) continue;
+        for (int x = 0; x < TREE_W; x++) {
+            int dx = sx + x;
+            if (dx < 0 || dx >= 256) continue;
+            u16 color = tree_data[y * TREE_W + x];
+            if (color != 0) {
+                fb[dy * 256 + dx] = color;
+            }
+        }
+    }
+}
+
+static void draw_shop_sprite(u16* fb, int sx, int sy) {
+    if (sx <= -SHOP_W || sx >= 256 || sy <= -SHOP_H || sy >= 192) return;
+    for (int y = 0; y < SHOP_H; y++) {
+        int dy = sy + y;
+        if (dy < 0 || dy >= 192) continue;
+        for (int x = 0; x < SHOP_W; x++) {
+            int dx = sx + x;
+            if (dx < 0 || dx >= 256) continue;
+            u16 color = shop_data[y * SHOP_W + x];
+            if (color != 0) {
+                fb[dy * 256 + dx] = color;
+            }
+        }
+    }
+}
+
+static void draw_world_view(u16* fb, int cam_x, int cam_y, int px, int py, int dir, int step_frame, int time_of_day, int day_of_week, int actions_left, u16 outer, u16 gold) {
+    for (int y = 0; y < 192; y++) {
+        int wy = cam_y + y;
+        for (int x = 0; x < 256; x++) {
+            fb[y * 256 + x] = get_world_pixel(cam_x + x, wy, time_of_day);
+        }
+    }
+
+    for (int x = 0; x < WORLD_W; x += TREE_W - 4) {
+        draw_tree_sprite(fb, x - cam_x, 0 - cam_y);
+        draw_tree_sprite(fb, x - cam_x, WORLD_H - TREE_H - cam_y);
+    }
+    for (int y = TREE_H - 12; y < WORLD_H - TREE_H; y += TREE_H - 12) {
+        draw_tree_sprite(fb, 0 - cam_x, y - cam_y);
+        draw_tree_sprite(fb, WORLD_W - TREE_W - cam_x, y - cam_y);
+    }
+
+    int shop_x = 380;
+    int shop_y = 268;
+    draw_shop_sprite(fb, shop_x - cam_x, shop_y - cam_y);
+
+    draw_player(fb, px - cam_x, py - cam_y, dir, step_frame);
+    draw_border(fb, outer, gold);
+    draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
 }
 
 static void draw_world_ui(u16* sub_fb, int day_of_week, u16 outer, u16 gold, u16 white) {
@@ -610,8 +629,8 @@ int main(void) {
     int bob_tick = 0;
     int bob_idx = 0;
 
-    int px = 118;
-    int py = 90;
+    int px = (WORLD_W / 2) - (PLAYER_W / 2);
+    int py = (WORLD_H / 2) - (PLAYER_H / 2);
     int dir = 0;
     int step_tick = 0;
     int step_frame = 0;
@@ -673,14 +692,18 @@ int main(void) {
             } else if (down & KEY_A) {
                 if (menu_idx == 0) {
                     state = 3;
-                    px = 118;
-                    py = 90;
+                    px = (WORLD_W / 2) - (PLAYER_W / 2);
+                    py = (WORLD_H / 2) - (PLAYER_H / 2);
                     dir = 0;
                     step_tick = 0;
                     step_frame = 0;
-                    draw_grass_field(fb, time_of_day, outer, gold);
-                    draw_player(fb, px, py, dir, step_frame);
-                    draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
+                    int cam_x = px + (PLAYER_W / 2) - 128;
+                    int cam_y = py + (PLAYER_H / 2) - 96;
+                    if (cam_x < 0) cam_x = 0;
+                    if (cam_y < 0) cam_y = 0;
+                    if (cam_x > WORLD_W - 256) cam_x = WORLD_W - 256;
+                    if (cam_y > WORLD_H - 192) cam_y = WORLD_H - 192;
+                    draw_world_view(fb, cam_x, cam_y, px, py, dir, step_frame, time_of_day, day_of_week, actions_left, outer, gold);
                     draw_world_ui(sub_fb, day_of_week, outer, gold, white);
                 } else if (menu_idx == 1) {
                     state = 2;
@@ -746,27 +769,23 @@ int main(void) {
                 continue;
             }
 
+            int need_redraw = 0;
+
             if (down & KEY_A) {
                 actions_left--;
                 if (actions_left <= 0) {
                     advance_time(&day_of_week, &time_of_day, &actions_left);
-                    draw_grass_field(fb, time_of_day, outer, gold);
-                    draw_player(fb, px, py, dir, step_frame);
                     draw_world_ui(sub_fb, day_of_week, outer, gold, white);
                 }
-                draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
+                need_redraw = 1;
             }
 
             if (down & KEY_X) {
                 advance_time(&day_of_week, &time_of_day, &actions_left);
-                draw_grass_field(fb, time_of_day, outer, gold);
-                draw_player(fb, px, py, dir, step_frame);
-                draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
                 draw_world_ui(sub_fb, day_of_week, outer, gold, white);
+                need_redraw = 1;
             }
 
-            int old_x = px;
-            int old_y = py;
             int dx = 0;
             int dy = 0;
 
@@ -778,30 +797,44 @@ int main(void) {
             if (dx != 0 || dy != 0) {
                 px += dx;
                 py += dy;
-                if (px < 26)  px = 26;
-                if (px > 210) px = 210;
-                if (py < 30)  py = 30;
-                if (py > 138) py = 138;
+
+                if (px < TREE_W - 4) px = TREE_W - 4;
+                if (px > WORLD_W - TREE_W + 4 - PLAYER_W) px = WORLD_W - TREE_W + 4 - PLAYER_W;
+                if (py < TREE_H - 10) py = TREE_H - 10;
+                if (py > WORLD_H - TREE_H + 6 - PLAYER_H) py = WORLD_H - TREE_H + 6 - PLAYER_H;
+
+                int s_left = 380;
+                int s_top = 268 + 20;
+                int s_right = 380 + SHOP_W;
+                int s_bottom = 268 + SHOP_H;
+
+                if (px + PLAYER_W > s_left && px < s_right && py + PLAYER_H > s_top && py < s_bottom) {
+                    if (dir == 0) py = s_top - PLAYER_H;
+                    else if (dir == 1) py = s_bottom;
+                    else if (dir == 2) px = s_right;
+                    else if (dir == 3) px = s_left - PLAYER_W;
+                }
 
                 step_tick++;
                 if (step_tick >= 8) {
                     step_tick = 0;
                     step_frame = (step_frame == 1) ? 2 : 1;
                 }
-
-                restore_grass_patch(fb, old_x - 2, old_y - 2, PLAYER_W + 4, PLAYER_H + 4, time_of_day);
-                draw_player(fb, px, py, dir, step_frame);
-                if (px < 106 && py < 46) {
-                    draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
-                }
+                need_redraw = 1;
             } else if (step_frame != 0) {
                 step_frame = 0;
                 step_tick = 0;
-                restore_grass_patch(fb, old_x - 2, old_y - 2, PLAYER_W + 4, PLAYER_H + 4, time_of_day);
-                draw_player(fb, px, py, dir, step_frame);
-                if (px < 106 && py < 46) {
-                    draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
-                }
+                need_redraw = 1;
+            }
+
+            if (need_redraw) {
+                int cam_x = px + (PLAYER_W / 2) - 128;
+                int cam_y = py + (PLAYER_H / 2) - 96;
+                if (cam_x < 0) cam_x = 0;
+                if (cam_y < 0) cam_y = 0;
+                if (cam_x > WORLD_W - 256) cam_x = WORLD_W - 256;
+                if (cam_y > WORLD_H - 192) cam_y = WORLD_H - 192;
+                draw_world_view(fb, cam_x, cam_y, px, py, dir, step_frame, time_of_day, day_of_week, actions_left, outer, gold);
             }
         }
     }
