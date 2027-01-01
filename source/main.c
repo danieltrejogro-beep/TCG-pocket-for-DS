@@ -121,7 +121,7 @@ static void draw_border(u16* fb, u16 outer, u16 gold) {
     }
 }
 
-// Smooth bob offsets (pixels up/down)
+// --- TITLE SCREEN HELPERS ---
 static const int BOB_OFFSETS[16] = {
     -4, -4, -3, -2, -1, 0, 1, 2,
      3,  3,  2,  1,  0, -1, -2, -3
@@ -162,7 +162,6 @@ static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 shadow_col) {
     int baseY = (192 - h) / 2 - 4;
     int cardY = baseY + offset_y;
 
-    // Restore just the background strip behind the card + shadow from sub_bg_data
     int cx0 = cardX - 8;
     int cx1 = cardX + w + 8;
     int cy0 = baseY - 8;
@@ -178,13 +177,11 @@ static void draw_card_bob(u16* sub_fb, int idx, int offset_y, u16 shadow_col) {
         }
     }
 
-    // Shadow slightly narrows when the card floats higher
     int shadow_rx = (w / 2) - 4 + (offset_y / 2);
     int shadow_ry = 4;
     int shadow_cy = baseY + h + 10;
     draw_shadow_oval(sub_fb, 128, shadow_cy, shadow_rx, shadow_ry, shadow_col);
 
-    // Draw the card
     for (int y = 0; y < h; y++) {
         for (int x = 0; x < w; x++) {
             u16 color = CARDS[idx].data[y * w + x];
@@ -223,8 +220,62 @@ static void draw_title(u16* fb, u16* sub_fb, int title_card, u16 outer, u16 gold
     draw_card_bob(sub_fb, title_card, BOB_OFFSETS[0], shadow_col);
 }
 
+// --- MAIN MENU ---
+static void draw_menu(u16* fb, u16* sub_fb, int menu_idx, u16 outer, u16 gold, u16 white) {
+    u16 navy     = RGB15(3, 6, 12)  | BIT(15);
+    u16 box_bg   = RGB15(6, 10, 18) | BIT(15);
+
+    // Top screen: sky + logo
+    for (int i = 0; i < 256 * 192; i++) {
+        fb[i] = bg_data[i];
+    }
+    draw_border(fb, outer, gold);
+
+    int logo_total = (int)(sizeof(logo_data) / sizeof(logo_data[0]));
+    int startX = (256 - LOGO_W) / 2;
+    int startY = 28;
+    for (int y = 0; y < LOGO_H; y++) {
+        for (int x = 0; x < LOGO_W; x++) {
+            int idx = y * LOGO_W + x;
+            if (idx >= logo_total) break;
+            u16 color = logo_data[idx];
+            if (color != 0) {
+                put_px(fb, startX + x, startY + y, color);
+            }
+        }
+    }
+
+    // Bottom screen: menu buttons
+    fill_screen(sub_fb, navy);
+    draw_border(sub_fb, outer, gold);
+    draw_text_centered(sub_fb, "MAIN MENU", 18, 2, gold, outer);
+
+    const char* labels[3] = {
+        "START GAME",
+        "CARD BINDER",
+        "TITLE SCREEN"
+    };
+
+    for (int i = 0; i < 3; i++) {
+        int bx = 44;
+        int by = 52 + i * 38;
+        int bw = 168;
+        int bh = 28;
+        fill_rect(sub_fb, bx, by, bw, bh, box_bg);
+        if (i == menu_idx) {
+            draw_rect_outline(sub_fb, bx - 1, by - 1, bw + 2, bh + 2, 2, gold);
+            draw_text_centered(sub_fb, labels[i], by + 9, 2, gold, outer);
+        } else {
+            draw_rect_outline(sub_fb, bx, by, bw, bh, 1, outer);
+            draw_text_centered(sub_fb, labels[i], by + 9, 2, white, outer);
+        }
+    }
+
+    draw_text_centered(sub_fb, "A SELECT   B BACK", 172, 1, white, outer);
+}
+
+// --- CARD BINDER ---
 static void draw_binder_preview(u16* fb, int cursor, u16 outer, u16 gold, u16 white) {
-    // Top screen: sky background + big preview of highlighted card
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
     }
@@ -259,7 +310,6 @@ static void draw_binder_grid(u16* sub_fb, int cursor, u16 outer, u16 gold, u16 w
     draw_border(sub_fb, outer, gold);
     draw_text_centered(sub_fb, "SELECT CARD", 10, 1, white, outer);
 
-    // 3 columns x 2 rows (6 cards per page)
     int page = cursor / 6;
     int start_idx = page * 6;
 
@@ -292,6 +342,88 @@ static void draw_binder_grid(u16* sub_fb, int cursor, u16 outer, u16 gold, u16 w
     }
 }
 
+// --- FLAT OVERWORLD (JUST THE CHARACTER) ---
+static inline u16 get_grass_pixel(int x, int y) {
+    u16 grass_a = RGB15(10, 22, 10) | BIT(15);
+    u16 grass_b = RGB15(12, 24, 11) | BIT(15);
+    u16 grass_c = RGB15(8, 19, 8)   | BIT(15);
+
+    // Subtle 16x16 FireRed-style tile checker + tiny grass tufts
+    int tx = x & 15;
+    int ty = y & 15;
+    if ((tx == 3 && ty == 5) || (tx == 11 && ty == 12)) return grass_c;
+    if (((x >> 4) + (y >> 4)) & 1) return grass_b;
+    return grass_a;
+}
+
+static void draw_grass_field(u16* fb, u16 outer, u16 gold) {
+    for (int y = 0; y < 192; y++) {
+        for (int x = 0; x < 256; x++) {
+            fb[y * 256 + x] = get_grass_pixel(x, y);
+        }
+    }
+    draw_border(fb, outer, gold);
+}
+
+static void restore_grass_patch(u16* fb, int x0, int y0, int w, int h) {
+    for (int y = y0; y < y0 + h; y++) {
+        if (y < 4 || y >= 188) continue;
+        for (int x = x0; x < x0 + w; x++) {
+            if (x < 4 || x >= 252) continue;
+            fb[y * 256 + x] = get_grass_pixel(x, y);
+        }
+    }
+}
+
+// Simple 12x16 red-cap trainer sprite drawn with rectangles
+static void draw_player(u16* fb, int px, int py, int step_frame) {
+    u16 shadow = RGB15(4, 10, 5)   | BIT(15);
+    u16 red    = RGB15(28, 4, 4)   | BIT(15);
+    u16 white  = RGB15(31, 31, 31) | BIT(15);
+    u16 skin   = RGB15(30, 22, 16) | BIT(15);
+    u16 hair   = RGB15(5, 4, 3)    | BIT(15);
+    u16 blue   = RGB15(5, 10, 26)  | BIT(15);
+    u16 shoes  = RGB15(8, 5, 3)    | BIT(15);
+
+    // Shadow under feet
+    fill_rect(fb, px + 1, py + 14, 10, 3, shadow);
+
+    // Cap
+    fill_rect(fb, px + 2, py + 0, 8, 3, red);
+    fill_rect(fb, px + 1, py + 3, 10, 2, red);
+    fill_rect(fb, px + 4, py + 2, 4, 1, white); // cap emblem
+
+    // Face & hair
+    fill_rect(fb, px + 2, py + 5, 8, 4, skin);
+    fill_rect(fb, px + 1, py + 5, 1, 3, hair);
+    fill_rect(fb, px + 10, py + 5, 1, 3, hair);
+    put_px(fb, px + 4, py + 7, hair); // left eye
+    put_px(fb, px + 7, py + 7, hair); // right eye
+
+    // Jacket / torso
+    fill_rect(fb, px + 2, py + 9, 8, 4, red);
+    fill_rect(fb, px + 5, py + 9, 2, 4, white);
+    fill_rect(fb, px + 1, py + 9, 1, 3, skin);
+    fill_rect(fb, px + 10, py + 9, 1, 3, skin);
+
+    // Legs / shoes (tiny walk alternation)
+    int left_off  = (step_frame == 1) ? 1 : 0;
+    int right_off = (step_frame == 2) ? 1 : 0;
+    fill_rect(fb, px + 3, py + 13, 2, 2, blue);
+    fill_rect(fb, px + 7, py + 13, 2, 2, blue);
+    fill_rect(fb, px + 2, py + 14 + left_off, 3, 2, shoes);
+    fill_rect(fb, px + 7, py + 14 + right_off, 3, 2, shoes);
+}
+
+static void draw_world_ui(u16* sub_fb, u16 outer, u16 gold, u16 white) {
+    u16 navy = RGB15(3, 6, 12) | BIT(15);
+    fill_screen(sub_fb, navy);
+    draw_border(sub_fb, outer, gold);
+    draw_text_centered(sub_fb, "TOWN TEST", 42, 2, gold, outer);
+    draw_text_centered(sub_fb, "DPAD TO WALK", 92, 2, white, outer);
+    draw_text_centered(sub_fb, "B BACK TO MENU", 132, 1, white, outer);
+}
+
 int main(void) {
     irqEnable(IRQ_VBLANK);
     powerOn(POWER_ALL_2D);
@@ -319,13 +451,22 @@ int main(void) {
     u16 white      = RGB15(31, 31, 31) | BIT(15);
     u16 shadow_col = RGB15(2, 4, 6)    | BIT(15);
 
-    int in_binder = 0;
+    // 0 = title, 1 = main menu, 2 = binder, 3 = flat overworld
+    int state = 0;
     int title_card = 0;
+    int menu_idx = 0;
     int cursor = 0;
+
     int blink_tick = 0;
     int last_show = 1;
     int bob_tick = 0;
     int bob_idx = 0;
+
+    // Player state
+    int px = 122;
+    int py = 88;
+    int step_tick = 0;
+    int step_frame = 0;
 
     draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
 
@@ -333,17 +474,17 @@ int main(void) {
         swiWaitForVBlank();
         scanKeys();
         u32 down = keysDown();
+        u32 held = keysHeld();
 
-        if (!in_binder) {
+        if (state == 0) {
+            // TITLE SCREEN
             if (down != 0) {
-                in_binder = 1;
-                cursor = title_card;
-                draw_binder_preview(fb, cursor, outer, gold, white);
-                draw_binder_grid(sub_fb, cursor, outer, gold, white);
+                state = 1;
+                menu_idx = 0;
+                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
                 continue;
             }
 
-            // Gentle card bob every 4 frames
             bob_tick++;
             if (bob_tick >= 4) {
                 bob_tick = 0;
@@ -351,7 +492,6 @@ int main(void) {
                 draw_card_bob(sub_fb, title_card, BOB_OFFSETS[bob_idx], shadow_col);
             }
 
-            // Blinking PRESS START
             blink_tick++;
             if (blink_tick >= 40) blink_tick = 0;
             int show = (blink_tick < 24);
@@ -367,7 +507,55 @@ int main(void) {
                     }
                 }
             }
-        } else {
+        } else if (state == 1) {
+            // MAIN MENU
+            int moved = 0;
+            if (down & KEY_DOWN) {
+                menu_idx = (menu_idx + 1) % 3;
+                moved = 1;
+            } else if (down & KEY_UP) {
+                menu_idx = (menu_idx + 2) % 3;
+                moved = 1;
+            }
+
+            if (moved) {
+                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
+            } else if (down & KEY_A) {
+                if (menu_idx == 0) {
+                    // Start Game -> flat overworld
+                    state = 3;
+                    px = 122;
+                    py = 88;
+                    step_tick = 0;
+                    step_frame = 0;
+                    draw_grass_field(fb, outer, gold);
+                    draw_player(fb, px, py, step_frame);
+                    draw_world_ui(sub_fb, outer, gold, white);
+                } else if (menu_idx == 1) {
+                    // Card Binder
+                    state = 2;
+                    cursor = title_card;
+                    draw_binder_preview(fb, cursor, outer, gold, white);
+                    draw_binder_grid(sub_fb, cursor, outer, gold, white);
+                } else {
+                    // Back to Title
+                    state = 0;
+                    blink_tick = 0;
+                    last_show = 1;
+                    bob_tick = 0;
+                    bob_idx = 0;
+                    draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
+                }
+            } else if (down & KEY_B) {
+                state = 0;
+                blink_tick = 0;
+                last_show = 1;
+                bob_tick = 0;
+                bob_idx = 0;
+                draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
+            }
+        } else if (state == 2) {
+            // CARD BINDER
             int moved = 0;
             if (NUM_CARDS > 0) {
                 if (down & KEY_RIGHT) {
@@ -394,22 +582,34 @@ int main(void) {
                 draw_binder_grid(sub_fb, cursor, outer, gold, white);
             } else if (down & KEY_A) {
                 title_card = cursor;
-                in_binder = 0;
-                blink_tick = 0;
-                last_show = 1;
-                bob_tick = 0;
-                bob_idx = 0;
-                draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
+                state = 1;
+                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
             } else if (down & KEY_B) {
-                in_binder = 0;
-                blink_tick = 0;
-                last_show = 1;
-                bob_tick = 0;
-                bob_idx = 0;
-                draw_title(fb, sub_fb, title_card, outer, gold, white, shadow_col);
+                state = 1;
+                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
             }
-        }
-    }
+        } else if (state == 3) {
+            // FLAT OVERWORLD (CHARACTER ONLY)
+            if (down & KEY_B) {
+                state = 1;
+                draw_menu(fb, sub_fb, menu_idx, outer, gold, white);
+                continue;
+            }
 
-    return 0;
-}
+            int old_x = px;
+            int old_y = py;
+            int dx = 0;
+            int dy = 0;
+
+            if (held & KEY_LEFT)  dx = -2;
+            if (held & KEY_RIGHT) dx =  2;
+            if (held & KEY_UP)    dy = -2;
+            if (held & KEY_DOWN)  dy =  2;
+
+            if (dx != 0 || dy != 0) {
+                px += dx;
+                py += dy;
+                if (px < 6)   px = 6;
+                if (px > 238) px = 238;
+                if (py < 6)   py = 6;
+                if (py 
