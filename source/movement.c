@@ -46,23 +46,9 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
             return 0;
         }
 
-        // Snappier turn-in-place:
-        // - Walk tap turns immediately and only waits 3 frames (~50ms) before stepping
-        // - Holding B turns and launches into a run with almost zero lag (1 frame)
-        if (p->dir != want_dir) {
-            p->dir = want_dir;
-            p->turn_delay = want_run ? 1 : 3;
-            p->running = want_run;
-            return 1;
-        }
-
-        if (p->turn_delay > 0) {
-            p->turn_delay--;
-            if (p->turn_delay > 0) {
-                return 0;
-            }
-            // Fall through right into the step on the exact frame turn_delay hits 0
-        }
+        // Instant reaction: turn and step on the exact same frame (0 delay)
+        p->dir = want_dir;
+        p->turn_delay = 0;
 
         int nx = p->x;
         int ny = p->y;
@@ -74,7 +60,7 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         if (nx < 0 || nx > world_w - PLAYER_W || ny < 0 || ny > world_h - PLAYER_H ||
             world_is_blocked(nx, ny)) {
             p->running = 0;
-            return 0;
+            return 1; // Still update facing direction immediately even if blocked
         }
 
         p->moving = 1;
@@ -85,8 +71,7 @@ int player_update(Player* p, u32 held, int world_w, int world_h) {
         p->running = want_run;
     }
 
-    // Walk = 2 px/frame (8 frames per 16px tile)
-    // Run  = 4 px/frame (4 frames per 16px tile — true 2x speed, like GBA Emerald)
+    // Movement speeds unchanged: Walk = 2 px/frame, Run (hold B) = 4 px/frame
     int step = p->running ? 4 : 2;
     if (p->step_px + step > 16) step = 16 - p->step_px;
 
