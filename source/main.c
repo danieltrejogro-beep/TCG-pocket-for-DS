@@ -13,6 +13,7 @@
 static u16 top_buf[256 * 192];
 
 static void present_top(u16* fb) {
+    DC_FlushRange(top_buf, sizeof(top_buf)); // DMA skips the CPU cache
     dmaCopy(top_buf, fb, sizeof(top_buf));
 }
 
