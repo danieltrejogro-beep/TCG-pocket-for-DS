@@ -3,6 +3,8 @@
 #include "sub_bg.h"
 #include "logo.h"
 #include "cards.h"
+#include "trainer.h"
+#include "player.h"
 
 static inline void put_px(u16* fb, int x, int y, u16 c) {
     if (x >= 0 && x < 256 && y >= 0 && y < 192) {
@@ -317,7 +319,6 @@ static void draw_menu_top(u16* fb, int menu_idx, u16 outer, u16 gold, u16 white)
     draw_text_centered(fb, "A SELECT   B BACK", 168, 1, white, outer);
 }
 
-// Emerald-inspired Trainer Card on the bottom screen
 static void draw_trainer_id(u16* sub_fb, int day_of_week, int time_of_day, u16 outer, u16 gold, u16 white) {
     u16 navy      = RGB15(3, 6, 12)   | BIT(15);
     u16 border_dk = RGB15(7, 16, 12)  | BIT(15);
@@ -335,17 +336,14 @@ static void draw_trainer_id(u16* sub_fb, int day_of_week, int time_of_day, u16 o
     fill_screen(sub_fb, navy);
     draw_border(sub_fb, outer, gold);
 
-    // Outer rounded-feel Emerald card frame
     fill_rect(sub_fb, 10, 14, 236, 164, border_dk);
     fill_rect(sub_fb, 12, 16, 232, 160, border_md);
 
-    // Top white pill for TRAINER CARD + IDNo on the right
     fill_rect(sub_fb, 20, 22, 108, 16, white);
     draw_rect_outline(sub_fb, 20, 22, 108, 16, 1, border_dk);
     draw_text(sub_fb, "TRAINER CARD", 26, 27, 1, txt_dk);
     draw_text(sub_fb, "IDNO KANTO", 162, 27, 1, txt_dk);
 
-    // Inner scanline card body
     for (int y = 44; y < 138; y++) {
         u16 row_c = (y & 1) ? body_b : body_a;
         for (int x = 16; x < 240; x++) {
@@ -354,7 +352,6 @@ static void draw_trainer_id(u16* sub_fb, int day_of_week, int time_of_day, u16 o
     }
     draw_rect_outline(sub_fb, 16, 44, 224, 94, 1, border_dk);
 
-    // Circular green backdrop for the trainer on the right
     int cx = 198;
     int cy = 91;
     int r  = 34;
@@ -366,32 +363,20 @@ static void draw_trainer_id(u16* sub_fb, int day_of_week, int time_of_day, u16 o
         }
     }
 
-    // Mini trainer standing inside the circle (scaled 2x)
-    int tx = 186;
-    int ty = 74;
-    u16 red   = RGB15(28, 4, 4)   | BIT(15);
-    u16 skin  = RGB15(30, 22, 16) | BIT(15);
-    u16 hair  = RGB15(5, 4, 3)    | BIT(15);
-    u16 blue  = RGB15(5, 10, 26)  | BIT(15);
-    u16 shoes = RGB15(8, 5, 3)    | BIT(15);
-    fill_rect(sub_fb, tx + 4,  ty + 0,  16, 6, red);
-    fill_rect(sub_fb, tx + 2,  ty + 6,  20, 4, red);
-    fill_rect(sub_fb, tx + 8,  ty + 4,  8,  2, white);
-    fill_rect(sub_fb, tx + 4,  ty + 10, 16, 8, skin);
-    fill_rect(sub_fb, tx + 2,  ty + 10, 2,  6, hair);
-    fill_rect(sub_fb, tx + 20, ty + 10, 2,  6, hair);
-    fill_rect(sub_fb, tx + 8,  ty + 14, 2,  2, hair);
-    fill_rect(sub_fb, tx + 14, ty + 14, 2,  2, hair);
-    fill_rect(sub_fb, tx + 4,  ty + 18, 16, 8, red);
-    fill_rect(sub_fb, tx + 10, ty + 18, 4,  8, white);
-    fill_rect(sub_fb, tx + 2,  ty + 18, 2,  6, skin);
-    fill_rect(sub_fb, tx + 20, ty + 18, 2,  6, skin);
-    fill_rect(sub_fb, tx + 6,  ty + 26, 4,  4, blue);
-    fill_rect(sub_fb, tx + 14, ty + 26, 4,  4, blue);
-    fill_rect(sub_fb, tx + 4,  ty + 30, 6,  4, shoes);
-    fill_rect(sub_fb, tx + 14, ty + 30, 6,  4, shoes);
+    int trainer_total = (int)(sizeof(trainer_data) / sizeof(trainer_data[0]));
+    int tx = cx - (TRAINER_W / 2);
+    int ty = cy - (TRAINER_H / 2);
+    for (int y = 0; y < TRAINER_H; y++) {
+        for (int x = 0; x < TRAINER_W; x++) {
+            int idx = y * TRAINER_W + x;
+            if (idx >= trainer_total) break;
+            u16 color = trainer_data[idx];
+            if (color != 0) {
+                put_px(sub_fb, tx + x, ty + y, color);
+            }
+        }
+    }
 
-    // Emerald-style underlined rows on the left
     fill_rect(sub_fb, 24, 54, 4, 6, border_dk);
     draw_text(sub_fb, "NAME  PLAYER", 32, 54, 1, txt_dk);
     fill_rect(sub_fb, 24, 63, 128, 1, line_col);
@@ -406,14 +391,12 @@ static void draw_trainer_id(u16* sub_fb, int day_of_week, int time_of_day, u16 o
     draw_text(sub_fb, "BINDER", 104, 94, 1, txt_dk);
     fill_rect(sub_fb, 24, 103, 128, 1, line_col);
 
-    // Day / Time from current save/state
     fill_rect(sub_fb, 24, 114, 4, 6, border_dk);
     draw_text(sub_fb, "TIME", 32, 114, 1, txt_dk);
     draw_text(sub_fb, DAY_NAMES[day_of_week], 68, 114, 1, txt_red);
     draw_text(sub_fb, TIME_NAMES[time_of_day], 96, 114, 1, txt_dk);
     fill_rect(sub_fb, 24, 123, 128, 1, line_col);
 
-    // Bottom BADGES / TROPHIES bar (5 slots for your Saturday wins!)
     draw_text(sub_fb, "BADGES", 24, 141, 1, white);
     fill_rect(sub_fb, 20, 149, 216, 20, slot_bar);
     for (int i = 0; i < 5; i++) {
@@ -569,57 +552,17 @@ static void restore_grass_patch(u16* fb, int x0, int y0, int w, int h, int time_
 }
 
 static void draw_player(u16* fb, int px, int py, int dir, int step_frame) {
-    u16 shadow = RGB15(4, 10, 5)   | BIT(15);
-    u16 red    = RGB15(28, 4, 4)   | BIT(15);
-    u16 white  = RGB15(31, 31, 31) | BIT(15);
-    u16 skin   = RGB15(30, 22, 16) | BIT(15);
-    u16 hair   = RGB15(5, 4, 3)    | BIT(15);
-    u16 blue   = RGB15(5, 10, 26)  | BIT(15);
-    u16 shoes  = RGB15(8, 5, 3)    | BIT(15);
-
-    fill_rect(fb, px + 1, py + 14, 10, 3, shadow);
-    fill_rect(fb, px + 2, py + 0, 8, 3, red);
-    fill_rect(fb, px + 1, py + 3, 10, 2, red);
-
-    if (dir == 0) {
-        fill_rect(fb, px + 4, py + 2, 4, 1, white);
-        fill_rect(fb, px + 2, py + 5, 8, 4, skin);
-        fill_rect(fb, px + 1, py + 5, 1, 3, hair);
-        fill_rect(fb, px + 10, py + 5, 1, 3, hair);
-        put_px(fb, px + 4, py + 7, hair);
-        put_px(fb, px + 7, py + 7, hair);
-        fill_rect(fb, px + 2, py + 9, 8, 4, red);
-        fill_rect(fb, px + 5, py + 9, 2, 4, white);
-        fill_rect(fb, px + 1, py + 9, 1, 3, skin);
-        fill_rect(fb, px + 10, py + 9, 1, 3, skin);
-    } else if (dir == 1) {
-        fill_rect(fb, px + 2, py + 5, 8, 4, hair);
-        fill_rect(fb, px + 1, py + 5, 10, 3, hair);
-        fill_rect(fb, px + 2, py + 9, 8, 4, red);
-        fill_rect(fb, px + 1, py + 9, 1, 3, skin);
-        fill_rect(fb, px + 10, py + 9, 1, 3, skin);
-    } else if (dir == 2) {
-        fill_rect(fb, px + 1, py + 2, 3, 1, white);
-        fill_rect(fb, px + 2, py + 5, 7, 4, skin);
-        fill_rect(fb, px + 7, py + 5, 3, 4, hair);
-        put_px(fb, px + 4, py + 7, hair);
-        fill_rect(fb, px + 3, py + 9, 6, 4, red);
-        fill_rect(fb, px + 2, py + 10, 2, 2, skin);
-    } else {
-        fill_rect(fb, px + 8, py + 2, 3, 1, white);
-        fill_rect(fb, px + 3, py + 5, 7, 4, skin);
-        fill_rect(fb, px + 2, py + 5, 3, 4, hair);
-        put_px(fb, px + 7, py + 7, hair);
-        fill_rect(fb, px + 3, py + 9, 6, 4, red);
-        fill_rect(fb, px + 8, py + 10, 2, 2, skin);
+    if (dir < 0 || dir >= PLAYER_DIRS) dir = 0;
+    if (step_frame < 0 || step_frame >= PLAYER_FRAMES) step_frame = 0;
+    const u16* sprite = PLAYER_SPRITES[dir][step_frame];
+    for (int y = 0; y < PLAYER_H; y++) {
+        for (int x = 0; x < PLAYER_W; x++) {
+            u16 color = sprite[y * PLAYER_W + x];
+            if (color != 0) {
+                put_px(fb, px + x, py + y, color);
+            }
+        }
     }
-
-    int left_off  = (step_frame == 1) ? 1 : 0;
-    int right_off = (step_frame == 2) ? 1 : 0;
-    fill_rect(fb, px + 3, py + 13, 2, 2, blue);
-    fill_rect(fb, px + 7, py + 13, 2, 2, blue);
-    fill_rect(fb, px + 2, py + 14 + left_off, 3, 2, shoes);
-    fill_rect(fb, px + 7, py + 14 + right_off, 3, 2, shoes);
 }
 
 static void draw_world_ui(u16* sub_fb, int day_of_week, u16 outer, u16 gold, u16 white) {
@@ -667,8 +610,8 @@ int main(void) {
     int bob_tick = 0;
     int bob_idx = 0;
 
-    int px = 122;
-    int py = 96;
+    int px = 118;
+    int py = 90;
     int dir = 0;
     int step_tick = 0;
     int step_frame = 0;
@@ -730,8 +673,8 @@ int main(void) {
             } else if (down & KEY_A) {
                 if (menu_idx == 0) {
                     state = 3;
-                    px = 122;
-                    py = 96;
+                    px = 118;
+                    py = 90;
                     dir = 0;
                     step_tick = 0;
                     step_frame = 0;
@@ -827,7 +770,6 @@ int main(void) {
             int dx = 0;
             int dy = 0;
 
-            // Classic 4-way movement only (no diagonals)
             if (held & KEY_LEFT)       { dx = -2; dir = 2; }
             else if (held & KEY_RIGHT) { dx =  2; dir = 3; }
             else if (held & KEY_UP)    { dy = -2; dir = 1; }
@@ -837,9 +779,9 @@ int main(void) {
                 px += dx;
                 py += dy;
                 if (px < 26)  px = 26;
-                if (px > 218) px = 218;
+                if (px > 210) px = 210;
                 if (py < 30)  py = 30;
-                if (py > 146) py = 146;
+                if (py > 138) py = 138;
 
                 step_tick++;
                 if (step_tick >= 8) {
@@ -847,7 +789,7 @@ int main(void) {
                     step_frame = (step_frame == 1) ? 2 : 1;
                 }
 
-                restore_grass_patch(fb, old_x - 2, old_y - 2, 16, 22, time_of_day);
+                restore_grass_patch(fb, old_x - 2, old_y - 2, PLAYER_W + 4, PLAYER_H + 4, time_of_day);
                 draw_player(fb, px, py, dir, step_frame);
                 if (px < 106 && py < 46) {
                     draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
@@ -855,7 +797,7 @@ int main(void) {
             } else if (step_frame != 0) {
                 step_frame = 0;
                 step_tick = 0;
-                restore_grass_patch(fb, old_x - 2, old_y - 2, 16, 22, time_of_day);
+                restore_grass_patch(fb, old_x - 2, old_y - 2, PLAYER_W + 4, PLAYER_H + 4, time_of_day);
                 draw_player(fb, px, py, dir, step_frame);
                 if (px < 106 && py < 46) {
                     draw_p5_hud(fb, day_of_week, time_of_day, actions_left);
