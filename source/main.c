@@ -416,7 +416,6 @@ static void draw_trainer_id(u16* sub_fb, int day_of_week, int time_of_day, u16 o
         draw_rect_outline(sub_fb, sx, sy, 24, 14, 1, border_dk);
     }
 }
-
 static void draw_binder_preview(u16* fb, int cursor, u16 outer, u16 gold, u16 white) {
     for (int i = 0; i < 256 * 192; i++) {
         fb[i] = bg_data[i];
@@ -524,24 +523,39 @@ static void draw_pause_menu(u16* fb, int pause_idx, u16 outer, u16 gold, u16 whi
     }
 }
 
-static void draw_shop_test(u16* fb, u16 outer, u16 gold, u16 white) {
-    u16 navy   = RGB15(3, 6, 12)  | BIT(15);
+#define EXIT_X 78
+#define EXIT_Y 80
+#define EXIT_W 100
+#define EXIT_H 32
+
+// Inside the shop: blank top screen, EXIT button on the touch screen
+static void draw_shop_screens(u16* fb, u16* sub_fb, u16 outer, u16 gold, u16 white) {
+    u16 black  = RGB15(0, 0, 0)   | BIT(15);
     u16 box_bg = RGB15(7, 12, 22) | BIT(15);
 
-    fill_screen(fb, navy);
-    draw_border(fb, outer, gold);
-    draw_text_centered(fb, "CARD SHOP INTERIOR", 40, 2, gold, outer);
+    fill_screen(fb, black);
+    fill_screen(sub_fb, black);
+    fill_rect(sub_fb, EXIT_X, EXIT_Y, EXIT_W, EXIT_H, box_bg);
+    draw_rect_outline(sub_fb, EXIT_X, EXIT_Y, EXIT_W, EXIT_H, 2, gold);
+    draw_text_centered(sub_fb, "EXIT", EXIT_Y + 11, 2, white, outer);
+}
 
-    // Big centered EXIT button
-    int bx = 78;
-    int by = 92;
-    int bw = 100;
-    int bh = 32;
-    fill_rect(fb, bx, by, bw, bh, box_bg);
-    draw_rect_outline(fb, bx, by, bw, bh, 2, gold);
-    draw_text_centered(fb, "EXIT", by + 10, 2, white, outer);
+// Fade both screens: level 0 = normal, 16 = fully black
+static void set_fade(int level) {
+    setBrightness(3, -level);
+}
 
-    draw_text_centered(fb, "PRESS A OR B", 150, 1, white, outer);
+// Advance the walk animation and move 1px (used by the door cutscenes)
+static void script_step(Player* p, int dir) {
+    p->dir = dir;
+    p->moving = 1;
+    p->running = 0;
+    p->y += (dir == 1) ? -1 : 1;
+    p->step_px++;
+    if (p->step_px >= 16) {
+        p->step_px = 0;
+        p->step_parity ^= 1;
+    }
 }
 
 typedef enum {
@@ -551,7 +565,9 @@ typedef enum {
     STATE_OVERWORLD,
     STATE_PAUSE,
     STATE_ENTERING,
-    STATE_SHOP
+    STATE_SHOP,
+    STATE_LEAVING_SHOP,
+    STATE_EXITING
 } GameState;
 
 int main(void) {
@@ -679,7 +695,11 @@ int main(void) {
                 pause_idx = 0;
             } else {
                 // Trigger door BEFORE player_update() steps upward into the shop wall
-                if ((held & KEY_UP) && !player.moving && world_is_door(player.x, player.y)) {
+                // Works from the mat, or from the tile just below it (like FireRed)
+                if ((held & KEY_UP) && !player.moving &&
+                    (world_is_door(player.x, player.y) ||
+                     world_is_door(player.x, player.y - TILE_SIZE))) {
+                    player.dir = 1;
                     state = STATE_ENTERING;
                     door_open = 0;
                     enter_timer = 0;
@@ -700,53 +720,115 @@ int main(void) {
             present_top(fb);
         }
         else if (state == STATE_ENTERING) {
+            // Door opens, player walks in, door shuts, screen fades to black
+            const int inside_y = SHOP_DOOR_TY * TILE_SIZE - 8;
+            int visible = 1;
             enter_timer++;
 
-            // 1. Frames 1..24 (~0.4s): Doors slide open (0 -> 8 px)
             if (enter_timer <= 24) {
                 door_open = enter_timer / 3;
-            }
-            // 2. Frames 25..48 (~0.4s): Character automatically walks up into the doorway
-            else if (enter_timer <= 48) {
-                door_open = 8;
-                player.dir = 1;
-                player.moving = 1;
-                player.step_px = (enter_timer - 24) & 15;
-                if (enter_timer <= 40) {
-                    player.y -= 1;
-                }
-            }
-            // 3. Frames 49..72 (~0.4s): Doors slide back shut (8 -> 0 px)
-            else if (enter_timer <= 72) {
+            } else if (player.y > inside_y) {
+                script_step(&player, 1);
+                player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
+                enter_timer = 24;
+            } else {
+                visible = 0;
                 player.moving = 0;
-                door_open = 8 - ((enter_timer - 48) / 3);
+                // enter_timer 25.. : door closes, then fade
+                door_open = 8 - (enter_timer - 24) / 3;
                 if (door_open < 0) door_open = 0;
-            }
-            // 4. Frames 73..88 (~0.25s): Brief pause before showing shop interior
-            else if (enter_timer > 88) {
-                state = STATE_SHOP;
-                door_open = 0;
-                draw_shop_test(top_buf, outer, gold, white);
-                present_top(fb);
-                continue;
+                if (enter_timer > 48) set_fade(enter_timer - 48);
+                if (enter_timer >= 64) {
+                    state = STATE_SHOP;
+                    enter_timer = 0;
+                    draw_shop_screens(top_buf, sub_fb, outer, gold, white);
+                    present_top(fb);
+                    continue;
+                }
             }
 
             world_draw_ground(top_buf, cam_x, cam_y, frame_tick);
             world_draw_props(top_buf, cam_x, cam_y, door_open);
-            // Hide player once they have stepped inside the doorway
-            if (enter_timer <= 40) {
+            if (visible) {
                 player_draw(top_buf, &player, cam_x, cam_y);
+                world_draw_overhang(top_buf, cam_x, cam_y);
             }
             draw_p5_hud(top_buf, day_of_week, time_of_day, actions_left);
             present_top(fb);
         }
         else if (state == STATE_SHOP) {
-            if ((down & KEY_A) || (down & KEY_B) || (down & KEY_START)) {
-                player_init(&player, SHOP_DOOR_TX * TILE_SIZE, (SHOP_DOOR_TY + 1) * TILE_SIZE);
-                player.dir = 0;
-                player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
-                state = STATE_OVERWORLD;
+            // Fade the blank shop screen in before accepting input
+            if (enter_timer < 16) {
+                enter_timer++;
+                set_fade(16 - enter_timer);
+                continue;
             }
+
+            int tapped = 0;
+            if (down & KEY_TOUCH) {
+                touchPosition t;
+                touchRead(&t);
+                tapped = t.px >= EXIT_X && t.px < EXIT_X + EXIT_W &&
+                         t.py >= EXIT_Y && t.py < EXIT_Y + EXIT_H;
+            }
+            if (tapped || (down & (KEY_A | KEY_B))) {
+                state = STATE_LEAVING_SHOP;
+                enter_timer = 0;
+            }
+        }
+        else if (state == STATE_LEAVING_SHOP) {
+            enter_timer++;
+            set_fade(enter_timer);
+            if (enter_timer >= 16) {
+                // Swap back to the overworld while the screen is black
+                player_init(&player, SHOP_DOOR_TX * TILE_SIZE, SHOP_DOOR_TY * TILE_SIZE);
+                player.y -= 8;
+                player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
+                draw_trainer_id(sub_fb, day_of_week, time_of_day, outer, gold, white);
+                world_draw_ground(top_buf, cam_x, cam_y, frame_tick);
+                world_draw_props(top_buf, cam_x, cam_y, 0);
+                draw_p5_hud(top_buf, day_of_week, time_of_day, actions_left);
+                present_top(fb);
+                state = STATE_EXITING;
+                enter_timer = 0;
+            }
+        }
+        else if (state == STATE_EXITING) {
+            // Fade in, door opens, player walks out, door shuts
+            const int outside_y = (SHOP_DOOR_TY + 1) * TILE_SIZE;
+            int visible = 0;
+            enter_timer++;
+
+            if (enter_timer <= 16) {
+                set_fade(16 - enter_timer);
+                door_open = 0;
+            } else if (enter_timer <= 40) {
+                door_open = (enter_timer - 16) / 3;
+            } else if (player.y < outside_y) {
+                visible = 1;
+                door_open = 8;
+                script_step(&player, 0);
+                player_get_camera(&player, WORLD_W, WORLD_H, &cam_x, &cam_y);
+                enter_timer = 40;
+            } else {
+                visible = 1;
+                player.moving = 0;
+                door_open = 8 - (enter_timer - 40) / 3;
+                if (door_open <= 0) {
+                    door_open = 0;
+                    player.step_px = 0;
+                    state = STATE_OVERWORLD;
+                }
+            }
+
+            world_draw_ground(top_buf, cam_x, cam_y, frame_tick);
+            world_draw_props(top_buf, cam_x, cam_y, door_open);
+            if (visible) {
+                player_draw(top_buf, &player, cam_x, cam_y);
+                world_draw_overhang(top_buf, cam_x, cam_y);
+            }
+            draw_p5_hud(top_buf, day_of_week, time_of_day, actions_left);
+            present_top(fb);
         }
         else if (state == STATE_PAUSE) {
             if (down & KEY_UP)   pause_idx = (pause_idx + 3) % 4;
