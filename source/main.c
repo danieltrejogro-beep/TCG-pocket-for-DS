@@ -263,7 +263,6 @@ static void draw_title(u16* fb, u16* sub_fb, int title_card, u16 outer, u16 gold
     draw_card_bob(sub_fb, title_card, BOB_OFFSETS[0], shadow_col);
 }
 
-// Top screen only: stops bottom screen from flashing on Up/Down!
 static void draw_menu_top(u16* fb, int menu_idx, u16 outer, u16 gold, u16 white) {
     u16 navy     = RGB15(3, 6, 12)   | BIT(15);
     u16 navy_alt = RGB15(4, 7, 14)   | BIT(15);
@@ -318,105 +317,111 @@ static void draw_menu_top(u16* fb, int menu_idx, u16 outer, u16 gold, u16 white)
     draw_text_centered(fb, "A SELECT   B BACK", 168, 1, white, outer);
 }
 
-// Bottom screen only: Unbound-style portrait + Trainer ID Card
+// Emerald-inspired Trainer Card on the bottom screen
 static void draw_trainer_id(u16* sub_fb, int day_of_week, int time_of_day, u16 outer, u16 gold, u16 white) {
-    u16 navy     = RGB15(3, 6, 12)   | BIT(15);
-    u16 shadow   = RGB15(1, 3, 6)    | BIT(15);
-    u16 card_bg  = RGB15(25, 25, 27) | BIT(15);
-    u16 card_ln  = RGB15(22, 22, 25) | BIT(15);
-    u16 header_r = RGB15(25, 5, 5)   | BIT(15);
-    u16 dark_r   = RGB15(16, 3, 3)   | BIT(15);
-    u16 dark_txt = RGB15(4, 5, 8)    | BIT(15);
-    u16 port_top = RGB15(10, 18, 28) | BIT(15);
-    u16 port_bot = RGB15(6, 12, 20)  | BIT(15);
+    u16 navy      = RGB15(3, 6, 12)   | BIT(15);
+    u16 border_dk = RGB15(7, 16, 12)  | BIT(15);
+    u16 border_md = RGB15(14, 24, 19) | BIT(15);
+    u16 body_a    = RGB15(27, 30, 28) | BIT(15);
+    u16 body_b    = RGB15(25, 29, 26) | BIT(15);
+    u16 line_col  = RGB15(16, 22, 18) | BIT(15);
+    u16 circ_a    = RGB15(12, 21, 16) | BIT(15);
+    u16 circ_b    = RGB15(9, 17, 13)  | BIT(15);
+    u16 slot_bg   = RGB15(18, 22, 20) | BIT(15);
+    u16 slot_bar  = RGB15(12, 18, 15) | BIT(15);
+    u16 txt_dk    = RGB15(5, 8, 7)    | BIT(15);
+    u16 txt_red   = RGB15(24, 5, 5)   | BIT(15);
 
     fill_screen(sub_fb, navy);
     draw_border(sub_fb, outer, gold);
 
-    fill_rect(sub_fb, 18, 22, 224, 152, shadow);
-    fill_rect(sub_fb, 16, 20, 224, 152, card_bg);
-    for (int y = 50; y < 140; y += 18) {
-        for (int x = 24; x < 160; x++) {
-            put_px(sub_fb, x, y, card_ln);
+    // Outer rounded-feel Emerald card frame
+    fill_rect(sub_fb, 10, 14, 236, 164, border_dk);
+    fill_rect(sub_fb, 12, 16, 232, 160, border_md);
+
+    // Top white pill for TRAINER CARD + IDNo on the right
+    fill_rect(sub_fb, 20, 22, 108, 16, white);
+    draw_rect_outline(sub_fb, 20, 22, 108, 16, 1, border_dk);
+    draw_text(sub_fb, "TRAINER CARD", 26, 27, 1, txt_dk);
+    draw_text(sub_fb, "IDNO KANTO", 162, 27, 1, txt_dk);
+
+    // Inner scanline card body
+    for (int y = 44; y < 138; y++) {
+        u16 row_c = (y & 1) ? body_b : body_a;
+        for (int x = 16; x < 240; x++) {
+            put_px(sub_fb, x, y, row_c);
         }
     }
-    draw_rect_outline(sub_fb, 16, 20, 224, 152, 2, gold);
+    draw_rect_outline(sub_fb, 16, 44, 224, 94, 1, border_dk);
 
-    fill_rect(sub_fb, 18, 22, 220, 20, header_r);
-    fill_rect(sub_fb, 18, 42, 220, 4,  dark_r);
-    draw_text(sub_fb, "TRAINER ID", 28, 28, 2, white);
+    // Circular green backdrop for the trainer on the right
+    int cx = 198;
+    int cy = 91;
+    int r  = 34;
+    for (int dy = -r; dy <= r; dy++) {
+        for (int dx = -r; dx <= r; dx++) {
+            if (dx * dx + dy * dy <= r * r) {
+                put_px(sub_fb, cx + dx, cy + dy, (dy & 2) ? circ_b : circ_a);
+            }
+        }
+    }
 
-    draw_text(sub_fb, "NAME  PLAYER", 28, 56, 1, dark_txt);
-    draw_text(sub_fb, "TOWN  KANTO",  28, 74, 1, dark_txt);
-    draw_text(sub_fb, "DAY",          28, 92, 1, dark_txt);
-    draw_text(sub_fb, DAY_NAMES[day_of_week], 60, 92, 1, header_r);
-    draw_text(sub_fb, TIME_NAMES[time_of_day], 88, 92, 1, dark_txt);
-    draw_text(sub_fb, "SAT WINS  O",  28, 110, 1, dark_txt);
-    draw_text(sub_fb, "TROPHIES  O",  28, 128, 1, dark_txt);
+    // Mini trainer standing inside the circle (scaled 2x)
+    int tx = 186;
+    int ty = 74;
+    u16 red   = RGB15(28, 4, 4)   | BIT(15);
+    u16 skin  = RGB15(30, 22, 16) | BIT(15);
+    u16 hair  = RGB15(5, 4, 3)    | BIT(15);
+    u16 blue  = RGB15(5, 10, 26)  | BIT(15);
+    u16 shoes = RGB15(8, 5, 3)    | BIT(15);
+    fill_rect(sub_fb, tx + 4,  ty + 0,  16, 6, red);
+    fill_rect(sub_fb, tx + 2,  ty + 6,  20, 4, red);
+    fill_rect(sub_fb, tx + 8,  ty + 4,  8,  2, white);
+    fill_rect(sub_fb, tx + 4,  ty + 10, 16, 8, skin);
+    fill_rect(sub_fb, tx + 2,  ty + 10, 2,  6, hair);
+    fill_rect(sub_fb, tx + 20, ty + 10, 2,  6, hair);
+    fill_rect(sub_fb, tx + 8,  ty + 14, 2,  2, hair);
+    fill_rect(sub_fb, tx + 14, ty + 14, 2,  2, hair);
+    fill_rect(sub_fb, tx + 4,  ty + 18, 16, 8, red);
+    fill_rect(sub_fb, tx + 10, ty + 18, 4,  8, white);
+    fill_rect(sub_fb, tx + 2,  ty + 18, 2,  6, skin);
+    fill_rect(sub_fb, tx + 20, ty + 18, 2,  6, skin);
+    fill_rect(sub_fb, tx + 6,  ty + 26, 4,  4, blue);
+    fill_rect(sub_fb, tx + 14, ty + 26, 4,  4, blue);
+    fill_rect(sub_fb, tx + 4,  ty + 30, 6,  4, shoes);
+    fill_rect(sub_fb, tx + 14, ty + 30, 6,  4, shoes);
 
-    // Portrait frame
-    fill_rect(sub_fb, 166, 56, 62, 37, port_top);
-    fill_rect(sub_fb, 166, 93, 62, 37, port_bot);
-    draw_rect_outline(sub_fb, 166, 56, 62, 74, 2, outer);
-    draw_rect_outline(sub_fb, 168, 58, 58, 70, 1, white);
+    // Emerald-style underlined rows on the left
+    fill_rect(sub_fb, 24, 54, 4, 6, border_dk);
+    draw_text(sub_fb, "NAME  PLAYER", 32, 54, 1, txt_dk);
+    fill_rect(sub_fb, 24, 63, 128, 1, line_col);
 
-    // Unbound-inspired trainer bust portrait (cap, spiky hair, shaded face, dark hoodie)
-    int px = 175;
-    int py = 62;
-    u16 cap_r   = RGB15(26, 4, 5)   | BIT(15);
-    u16 cap_dk  = RGB15(16, 2, 3)   | BIT(15);
-    u16 hair    = RGB15(4, 3, 5)    | BIT(15);
-    u16 hair_hi = RGB15(8, 7, 11)   | BIT(15);
-    u16 skin    = RGB15(30, 22, 17) | BIT(15);
-    u16 skin_sh = RGB15(25, 17, 13) | BIT(15);
-    u16 eye_c   = RGB15(3, 5, 10)   | BIT(15);
-    u16 hoodie  = RGB15(5, 7, 13)   | BIT(15);
-    u16 hood_hi = RGB15(9, 12, 20)  | BIT(15);
-    u16 scarf   = RGB15(28, 22, 5)  | BIT(15);
+    fill_rect(sub_fb, 24, 74, 4, 6, border_dk);
+    draw_text(sub_fb, "MONEY", 32, 74, 1, txt_dk);
+    draw_text(sub_fb, "NONE",  112, 74, 1, txt_dk);
+    fill_rect(sub_fb, 24, 83, 128, 1, line_col);
 
-    // Cap crown & visor
-    fill_rect(sub_fb, px + 8,  py + 2,  28, 10, cap_r);
-    fill_rect(sub_fb, px + 10, py + 0,  24, 3,  cap_r);
-    fill_rect(sub_fb, px + 6,  py + 12, 32, 4,  cap_dk);
-    fill_rect(sub_fb, px + 16, py + 5,  12, 5,  white); // emblem
-    fill_rect(sub_fb, px + 18, py + 7,  8,  2,  cap_r);
+    fill_rect(sub_fb, 24, 94, 4, 6, border_dk);
+    draw_text(sub_fb, "CARDS", 32, 94, 1, txt_dk);
+    draw_text(sub_fb, "BINDER", 104, 94, 1, txt_dk);
+    fill_rect(sub_fb, 24, 103, 128, 1, line_col);
 
-    // Spiky hair peeking under cap
-    fill_rect(sub_fb, px + 6,  py + 16, 6,  14, hair);
-    fill_rect(sub_fb, px + 32, py + 16, 6,  14, hair);
-    fill_rect(sub_fb, px + 4,  py + 22, 4,  6,  hair_hi);
-    fill_rect(sub_fb, px + 36, py + 22, 4,  6,  hair_hi);
-    fill_rect(sub_fb, px + 12, py + 16, 6,  4,  hair);
-    fill_rect(sub_fb, px + 26, py + 16, 6,  4,  hair);
+    // Day / Time from current save/state
+    fill_rect(sub_fb, 24, 114, 4, 6, border_dk);
+    draw_text(sub_fb, "TIME", 32, 114, 1, txt_dk);
+    draw_text(sub_fb, DAY_NAMES[day_of_week], 68, 114, 1, txt_red);
+    draw_text(sub_fb, TIME_NAMES[time_of_day], 96, 114, 1, txt_dk);
+    fill_rect(sub_fb, 24, 123, 128, 1, line_col);
 
-    // Shaded face
-    fill_rect(sub_fb, px + 12, py + 18, 20, 16, skin);
-    fill_rect(sub_fb, px + 12, py + 18, 20, 2,  skin_sh);
-    fill_rect(sub_fb, px + 14, py + 32, 16, 3,  skin_sh);
-    // Eyes
-    fill_rect(sub_fb, px + 15, py + 23, 4,  5,  white);
-    fill_rect(sub_fb, px + 25, py + 23, 4,  5,  white);
-    fill_rect(sub_fb, px + 16, py + 24, 3,  4,  eye_c);
-    fill_rect(sub_fb, px + 25, py + 24, 3,  4,  eye_c);
-    put_px(sub_fb, px + 16, py + 24, white);
-    put_px(sub_fb, px + 25, py + 24, white);
-    // Smirk
-    fill_rect(sub_fb, px + 19, py + 30, 6,  1,  skin_sh);
-
-    // Neck & gold collar/scarf
-    fill_rect(sub_fb, px + 17, py + 35, 10, 4,  skin_sh);
-    fill_rect(sub_fb, px + 10, py + 39, 24, 6,  scarf);
-    fill_rect(sub_fb, px + 12, py + 41, 20, 2,  gold);
-
-    // Dark Unbound-style hoodie shoulders
-    fill_rect(sub_fb, px + 4,  py + 45, 36, 20, hoodie);
-    fill_rect(sub_fb, px + 8,  py + 45, 28, 4,  hood_hi);
-    fill_rect(sub_fb, px + 19, py + 45, 6,  20, cap_r); // inner shirt stripe
-    fill_rect(sub_fb, px + 21, py + 45, 2,  20, white); // zipper/highlight
-
-    fill_rect(sub_fb, 28, 152, 200, 6, outer);
-    fill_rect(sub_fb, 122, 151, 12, 8, gold);
-    draw_text_centered(sub_fb, "TCG LEAGUE PASS", 141, 1, outer, card_bg);
+    // Bottom BADGES / TROPHIES bar (5 slots for your Saturday wins!)
+    draw_text(sub_fb, "BADGES", 24, 141, 1, white);
+    fill_rect(sub_fb, 20, 149, 216, 20, slot_bar);
+    for (int i = 0; i < 5; i++) {
+        int sx = 34 + i * 38;
+        int sy = 152;
+        fill_rect(sub_fb, sx, sy, 24, 14, slot_bg);
+        draw_rect_outline(sub_fb, sx, sy, 24, 14, 1, border_dk);
+    }
 }
 
 static void draw_binder_preview(u16* fb, int cursor, u16 outer, u16 gold, u16 white) {
@@ -528,9 +533,7 @@ static void draw_tree(u16* fb, int x, int y, int time_of_day) {
         trunk   = RGB15(6, 4, 3)   | BIT(15);
     }
 
-    // Trunk
     fill_rect(fb, x + 7, y + 18, 6, 6, trunk);
-    // Foliage layers
     fill_rect(fb, x + 2, y + 10, 16, 10, leaf_dk);
     fill_rect(fb, x + 1, y + 6,  18, 10, leaf_md);
     fill_rect(fb, x + 4, y + 2,  12, 6,  leaf_md);
@@ -544,7 +547,6 @@ static void draw_grass_field(u16* fb, int time_of_day, u16 outer, u16 gold) {
             fb[y * 256 + x] = get_grass_pixel(x, y, time_of_day);
         }
     }
-    // Trees along bottom, right, and top-right edges
     for (int x = 6; x < 240; x += 22) {
         draw_tree(fb, x, 164, time_of_day);
         if (x >= 106) draw_tree(fb, x, 4, time_of_day);
@@ -566,7 +568,6 @@ static void restore_grass_patch(u16* fb, int x0, int y0, int w, int h, int time_
     }
 }
 
-// dir: 0=DOWN, 1=UP, 2=LEFT, 3=RIGHT
 static void draw_player(u16* fb, int px, int py, int dir, int step_frame) {
     u16 shadow = RGB15(4, 10, 5)   | BIT(15);
     u16 red    = RGB15(28, 4, 4)   | BIT(15);
@@ -577,12 +578,10 @@ static void draw_player(u16* fb, int px, int py, int dir, int step_frame) {
     u16 shoes  = RGB15(8, 5, 3)    | BIT(15);
 
     fill_rect(fb, px + 1, py + 14, 10, 3, shadow);
-    // Cap
     fill_rect(fb, px + 2, py + 0, 8, 3, red);
     fill_rect(fb, px + 1, py + 3, 10, 2, red);
 
     if (dir == 0) {
-        // DOWN
         fill_rect(fb, px + 4, py + 2, 4, 1, white);
         fill_rect(fb, px + 2, py + 5, 8, 4, skin);
         fill_rect(fb, px + 1, py + 5, 1, 3, hair);
@@ -594,14 +593,12 @@ static void draw_player(u16* fb, int px, int py, int dir, int step_frame) {
         fill_rect(fb, px + 1, py + 9, 1, 3, skin);
         fill_rect(fb, px + 10, py + 9, 1, 3, skin);
     } else if (dir == 1) {
-        // UP
         fill_rect(fb, px + 2, py + 5, 8, 4, hair);
         fill_rect(fb, px + 1, py + 5, 10, 3, hair);
         fill_rect(fb, px + 2, py + 9, 8, 4, red);
         fill_rect(fb, px + 1, py + 9, 1, 3, skin);
         fill_rect(fb, px + 10, py + 9, 1, 3, skin);
     } else if (dir == 2) {
-        // LEFT
         fill_rect(fb, px + 1, py + 2, 3, 1, white);
         fill_rect(fb, px + 2, py + 5, 7, 4, skin);
         fill_rect(fb, px + 7, py + 5, 3, 4, hair);
@@ -609,7 +606,6 @@ static void draw_player(u16* fb, int px, int py, int dir, int step_frame) {
         fill_rect(fb, px + 3, py + 9, 6, 4, red);
         fill_rect(fb, px + 2, py + 10, 2, 2, skin);
     } else {
-        // RIGHT
         fill_rect(fb, px + 8, py + 2, 3, 1, white);
         fill_rect(fb, px + 3, py + 5, 7, 4, skin);
         fill_rect(fb, px + 2, py + 5, 3, 4, hair);
@@ -730,7 +726,6 @@ int main(void) {
             }
 
             if (moved) {
-                // Only redraw top screen so bottom Trainer ID never flashes!
                 draw_menu_top(fb, menu_idx, outer, gold, white);
             } else if (down & KEY_A) {
                 if (menu_idx == 0) {
@@ -832,15 +827,15 @@ int main(void) {
             int dx = 0;
             int dy = 0;
 
-            if (held & KEY_LEFT)  { dx = -2; dir = 2; }
-            if (held & KEY_RIGHT) { dx =  2; dir = 3; }
-            if (held & KEY_UP)    { dy = -2; dir = 1; }
-            if (held & KEY_DOWN)  { dy =  2; dir = 0; }
+            // Classic 4-way movement only (no diagonals)
+            if (held & KEY_LEFT)       { dx = -2; dir = 2; }
+            else if (held & KEY_RIGHT) { dx =  2; dir = 3; }
+            else if (held & KEY_UP)    { dy = -2; dir = 1; }
+            else if (held & KEY_DOWN)  { dy =  2; dir = 0; }
 
             if (dx != 0 || dy != 0) {
                 px += dx;
                 py += dy;
-                // Keep player inside the tree-lined clearing
                 if (px < 26)  px = 26;
                 if (px > 218) px = 218;
                 if (py < 30)  py = 30;
