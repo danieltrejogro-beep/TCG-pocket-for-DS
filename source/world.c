@@ -175,10 +175,18 @@ void world_draw_ground(u16* fb, int cam_x, int cam_y, int frame_tick) {
 }
 
 static void draw_sprite_trans(u16* fb, const u16* data, int w, int h, int sx, int sy) {
-    for (int y = 0; y < h; y++) {
-        for (int x = 0; x < w; x++) {
-            u16 c = data[y * w + x];
-            if (c != 0) w_put_px(fb, sx + x, sy + y, c);
+    // Clip once, so off-screen pixels are never visited
+    int x0 = sx < 0 ? -sx : 0;
+    int y0 = sy < 0 ? -sy : 0;
+    int x1 = sx + w > 256 ? 256 - sx : w;
+    int y1 = sy + h > 192 ? 192 - sy : h;
+
+    for (int y = y0; y < y1; y++) {
+        const u16* src = data + y * w;
+        u16* dst = fb + (sy + y) * 256;
+        for (int x = x0; x < x1; x++) {
+            u16 c = src[x];
+            if (c != 0) dst[sx + x] = c;
         }
     }
 }
