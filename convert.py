@@ -390,3 +390,56 @@ def main():
 
 if __name__ == "__main__":
     main()
+# --- Terrain Tiles Converter (assets/terrain/*.png -> source/terrain.h) ---
+import os
+from PIL import Image
+
+TERRAIN_DIR = "assets/terrain"
+TERRAIN_NAMES = [
+    "grass_1", "grass_2", "flower_1",
+    "sand_1", "sand_2", "sand_3", "sand_4", "sand_5", "sand_6", "sand_7", "sand_8", "sand_9",
+    "water_1", "water_2", "water_3", "water_4", "water_5", "water_6",
+]
+
+def _t_rgb15(r, g, b):
+    return (1 << 15) | ((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3)
+
+def convert_terrain():
+    out = [
+        "#ifndef TERRAIN_H",
+        "#define TERRAIN_H",
+        "#include <nds.h>",
+        "",
+        "#define TERRAIN_W 16",
+        "#define TERRAIN_H 16",
+        f"#define NUM_TERRAIN {len(TERRAIN_NAMES)}",
+        "",
+    ]
+
+    for name in TERRAIN_NAMES:
+        path = os.path.join(TERRAIN_DIR, f"{name}.png")
+        img = Image.open(path).convert("RGBA").resize((16, 16), Image.NEAREST)
+        pixels = list(img.getdata())
+        out.append(f"static const u16 terrain_{name}[256] = {{")
+        row = []
+        for r, g, b, a in pixels:
+            row.append("0x0000" if a < 128 else f"0x{_t_rgb15(r, g, b):04X}")
+            if len(row) == 16:
+                out.append("    " + ", ".join(row) + ",")
+                row = []
+        out.append("};")
+        out.append("")
+
+    out.append("static const u16* const TERRAIN_TILES[NUM_TERRAIN] = {")
+    for name in TERRAIN_NAMES:
+        out.append(f"    terrain_{name},")
+    out.append("};")
+    out.append("")
+    out.append("#endif")
+
+    os.makedirs("source", exist_ok=True)
+    with open("source/terrain.h", "w") as f:
+        f.write("\n".join(out) + "\n")
+    print(f"Generated source/terrain.h ({len(TERRAIN_NAMES)} tiles)")
+
+convert_terrain()
