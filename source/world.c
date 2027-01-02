@@ -4,15 +4,19 @@
 #include "terrain.h"
 
 // Indices matching TERRAIN_NAMES order in convert.py:
-// 0 = grass_1, 1 = grass_2, 2 = flower_1
-// 3..11 = sand_1..sand_9
-// 12..17 = water_1..water_6
+// 0 = grass_1 (flat lawn, walkable)
+// 1 = grass_2 (bush/tuft, BLOCKED)
+// 2 = flower_1 (decorative flower, walkable)
+// 3..11 = sand_1..sand_9 (3x3 sand path tiles, walkable)
+// 12..17 = water_1..water_6 (water tiles, BLOCKED)
 enum {
     T_GRASS1 = 0,
-    T_GRASS2 = 1,
+    T_BUSH   = 1, // grass_2.png
     T_FLOWER = 2,
-    T_SAND1  = 3,
-    T_WATER1 = 12
+    T_SAND_TL = 3, T_SAND_T = 4,  T_SAND_TR = 5,
+    T_SAND_L  = 6, T_SAND_M = 7,  T_SAND_R  = 8,
+    T_SAND_BL = 9, T_SAND_B = 10, T_SAND_BR = 11,
+    T_WATER1  = 12
 };
 
 static u8 TOWN_MAP[WORLD_TILES_H][WORLD_TILES_W];
@@ -23,42 +27,65 @@ static inline void w_put_px(u16* fb, int x, int y, u16 c) {
     }
 }
 
+// Helper to stamp a rectangle of sand tiles
+static void fill_sand_rect(int x0, int y0, int x1, int y1) {
+    for (int ty = y0; ty <= y1; ty++) {
+        for (int tx = x0; tx <= x1; tx++) {
+            if (tx < 0 || tx >= WORLD_TILES_W || ty < 0 || ty >= WORLD_TILES_H) continue;
+            TOWN_MAP[ty][tx] = T_SAND_M;
+        }
+    }
+}
+
+// Helper to stamp a grouped cluster of non-walkable grass_2 bushes
+static void fill_bush_patch(int x0, int y0, int x1, int y1) {
+    for (int ty = y0; ty <= y1; ty++) {
+        for (int tx = x0; tx <= x1; tx++) {
+            if (tx < 0 || tx >= WORLD_TILES_W || ty < 0 || ty >= WORLD_TILES_H) continue;
+            TOWN_MAP[ty][tx] = T_BUSH;
+        }
+    }
+}
+
 void world_init(void) {
-    // 1. Fill whole 40x30 map with natural grass variation + occasional flowers
+    // 1. Base lawn (grass_1) + occasional small flowers
     for (int ty = 0; ty < WORLD_TILES_H; ty++) {
         for (int tx = 0; tx < WORLD_TILES_W; tx++) {
             int hash = (tx * 37 + ty * 17) ^ (tx * ty);
-            if ((hash & 31) == 0) {
-                TOWN_MAP[ty][tx] = T_FLOWER;
-            } else if ((hash & 3) == 0) {
-                TOWN_MAP[ty][tx] = T_GRASS2;
-            } else {
-                TOWN_MAP[ty][tx] = T_GRASS1;
-            }
+            TOWN_MAP[ty][tx] = ((hash & 63) == 0) ? T_FLOWER : T_GRASS1;
         }
     }
 
-    // 2. Clean sand plaza using sand_1..sand_9 right below the shop doorway
-    int sx0 = SHOP_DOOR_TX - 2;
-    int sy0 = SHOP_DOOR_TY + 1;
-    for (int r = 0; r < 3; r++) {
-        for (int c = 0; c < 5; c++) {
-            int tx = sx0 + c;
-            int ty = sy0 + r;
-            if (tx < 0 || tx >= WORLD_TILES_W || ty < 0 || ty >= WORLD_TILES_H) continue;
+    // 2. Main connected sand paths (all walkable)
+    // - Wide plaza right in front of the Card Shop doorway
+    fill_sand_rect(SHOP_DOOR_TX - 2, SHOP_DOOR_TY + 1, SHOP_DOOR_TX + 2, SHOP_DOOR_TY + 3);
+    // - Main east-west road across the town
+    fill_sand_rect(4, SHOP_DOOR_TY + 2, 34, SHOP_DOOR_TY + 3);
+    // - Vertical main path leading north-south from the shop plaza
+    fill_sand_rect(SHOP_DOOR_TX - 1, SHOP_DOOR_TY + 4, SHOP_DOOR_TX + 1, 26);
+    // - Secondary west loop path
+    fill_sand_rect(8, 10, 9, 24);
+    fill_sand_rect(8, 23, SHOP_DOOR_TX - 1, 24);
 
-            int sr = (r == 0) ? 0 : (r == 2 ? 2 : 1);
-            int sc = (c == 0) ? 0 : (c == 4 ? 2 : 1);
-            TOWN_MAP[ty][tx] = T_SAND1 + (sr * 3 + sc);
-        }
-    }
-
-    // 3. Water pond off to the right side of the shop
+    // 3. Static pond on the right (animations OFF for now)
     for (int ty = 13; ty <= 18; ty++) {
         for (int tx = 26; tx <= 33; tx++) {
-            TOWN_MAP[ty][tx] = T_WATER1 + ((tx + ty) % 6);
+            TOWN_MAP[ty][tx] = T_WATER1;
         }
     }
+
+    // 4. Grouped non-walkable bush areas (grass_2) ready for fencing later
+    // - Left side of the shop
+    fill_bush_patch(11, 11, 14, 14);
+    // - Right side near the shop corner
+    fill_bush_patch(23, 10, 25, 11);
+    // - South-west park patch
+    fill_bush_patch(11, 19, 15, 21);
+    // - South-east garden patch below the pond
+    fill_bush_patch(26, 20, 32, 22);
+    // - Northern hedge clusters
+    fill_bush_patch(11, 4, 15, 6);
+    fill_bush_patch(23, 4, 28, 6);
 }
 
 int world_is_door(int px, int py) {
@@ -82,10 +109,12 @@ int world_is_blocked(int px, int py) {
         return 0;
     }
 
-    // Block walking into water
     int tx = foot_x / TILE_SIZE;
     int ty = foot_y / TILE_SIZE;
-    if (TOWN_MAP[ty][tx] >= T_WATER1) {
+    u8 tile = TOWN_MAP[ty][tx];
+
+    // Block walking on bushes (grass_2) and water
+    if (tile == T_BUSH || tile >= T_WATER1) {
         return 1;
     }
 
@@ -105,16 +134,9 @@ int world_is_blocked(int px, int py) {
     return 0;
 }
 
-static void draw_terrain_tile(u16* fb, int sx, int sy, u8 tile_id, int frame_tick) {
-    // Draw grass_1 underneath transparent pixels (e.g., flowers/edges)
+static void draw_terrain_tile(u16* fb, int sx, int sy, u8 tile_id) {
     const u16* base = TERRAIN_TILES[T_GRASS1];
     const u16* src  = TERRAIN_TILES[tile_id];
-
-    // Gentle animation cycle for water tiles
-    if (tile_id >= T_WATER1) {
-        int anim = ((tile_id - T_WATER1) + (frame_tick / 14)) % 6;
-        src = TERRAIN_TILES[T_WATER1 + anim];
-    }
 
     for (int y = 0; y < TILE_SIZE; y++) {
         for (int x = 0; x < TILE_SIZE; x++) {
@@ -126,6 +148,8 @@ static void draw_terrain_tile(u16* fb, int sx, int sy, u8 tile_id, int frame_tic
 }
 
 void world_draw_ground(u16* fb, int cam_x, int cam_y, int frame_tick) {
+    (void)frame_tick;
+
     int start_tx = cam_x / TILE_SIZE;
     int start_ty = cam_y / TILE_SIZE;
     int end_tx   = start_tx + (256 / TILE_SIZE) + 1;
@@ -140,7 +164,7 @@ void world_draw_ground(u16* fb, int cam_x, int cam_y, int frame_tick) {
         for (int tx = start_tx; tx <= end_tx; tx++) {
             int sx = tx * TILE_SIZE - cam_x;
             int sy = ty * TILE_SIZE - cam_y;
-            draw_terrain_tile(fb, sx, sy, TOWN_MAP[ty][tx], frame_tick);
+            draw_terrain_tile(fb, sx, sy, TOWN_MAP[ty][tx]);
         }
     }
 }
