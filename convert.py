@@ -398,7 +398,10 @@ TERRAIN_DIR = "assets/terrain"
 TERRAIN_NAMES = [
     "grass_1", "grass_2", "flower_1",
     "sand_1", "sand_2", "sand_3", "sand_4", "sand_5", "sand_6", "sand_7", "sand_8", "sand_9",
-    "water_1", "water_2", "water_3", "water_4", "water_5", "water_6",
+    "water_1", "shore_top", "shore_bottom", "shore_left", "shore_right",
+    "rock_ground", "boulder", "cliff_top", "cliff_face",
+    "ledge_left", "ledge_mid", "ledge_right",
+    "fence_h", "fence_v", "fence_post",
 ]
 
 def _t_rgb15(r, g, b):
