@@ -406,8 +406,8 @@ def _t_rgb15(r, g, b):
 
 def convert_terrain():
     out = [
-        "#ifndef TERRAIN_H",
-        "#define TERRAIN_H",
+        "#ifndef TERRAIN_HEADER_H",
+        "#define TERRAIN_HEADER_H",
         "#include <nds.h>",
         "",
         "#define TERRAIN_W 16",
