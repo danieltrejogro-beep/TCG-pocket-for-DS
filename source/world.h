@@ -1,5 +1,5 @@
-#ifndef WORLD_H
-#define WORLD_H
+#ifndef WORLD_HEADER_H
+#define WORLD_HEADER_H
 
 #include <nds.h>
 
